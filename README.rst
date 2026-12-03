@@ -76,6 +76,41 @@ Example requests::
 Follow the ``output`` reference in the Execute response, then the NetCDF URL
 inside that Metalink document. Each execution has its own output location.
 
+Cuckoo request inspection
+-------------------------
+
+Cuckoo is an optional transparent WSGI broker middleware, disabled by default.
+To enable it, add this section to a PyWPS configuration file (for example,
+``cuckoo.cfg``)::
+
+    [cuckoo]
+    enabled = true
+
+Start Rookish with that file::
+
+    rookish start --config cuckoo.cfg
+
+Alternatively set ``PYWPS_CFG`` to the configuration file path. It takes
+precedence over files passed to ``create_app`` or ``--config``. Set
+``enabled = false`` to disable inspection.
+
+Cuckoo logs the HTTP method, WPS request type, and process identifier at INFO
+level through ``PYWPS.cuckoo``, using the existing PyWPS logging configuration.
+For example: ``WPS request method=GET request='Execute' identifier='subset'``.
+It inspects GET parameters case-insensitively and XML POST bodies, including
+namespace-qualified WPS requests. Only top-level process identifiers are logged;
+input values and full request bodies are not logged.
+
+XML bodies are buffered in memory and replayed byte-for-byte to PyWPS.
+Malformed or unsafe XML is passed through for PyWPS to handle. Requests,
+response status, headers, and streamed response bodies retain their existing
+behavior, including asynchronous execution and the Rooki notebooks.
+This milestone performs no routing, remote forwarding, or dataset discovery.
+
+The standalone ``cuckoo`` module depends only on Python, Werkzeug, and
+defusedxml. It can wrap any WSGI application with ``Cuckoo(app)``; outside
+Rookish it uses the standard Python logger named ``cuckoo``.
+
 Documentation
 -------------
 

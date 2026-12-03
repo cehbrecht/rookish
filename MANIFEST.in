@@ -1,0 +1,5 @@
+include AUTHORS.rst CHANGELOG.rst CONTRIBUTING.rst Makefile environment*.yml tox.toml .zenodo.json
+recursive-include docs *.rst *.py *.svg *.ico *.nblink Makefile
+recursive-include notebooks *.ipynb *.rst *.yml
+recursive-include tests *.py
+prune notebooks/.ipynb_checkpoints

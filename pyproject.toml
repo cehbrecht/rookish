@@ -1,6 +1,6 @@
 [build-system]
-requires = ["flit_core >=4.0,<5.0"]
-build-backend = "flit_core.buildapi"
+requires = ["setuptools >=77"]
+build-backend = "setuptools.build_meta"
 
 [project]
 name = "rookish"
@@ -30,9 +30,11 @@ classifiers = [
   "Programming Language :: Python :: 3.14",
   "Topic :: Scientific/Engineering :: Atmospheric Science"
 ]
-dynamic = ["description", "version"]
+description = "A WPS that looks like Rook but for testing only."
+dynamic = ["version"]
 dependencies = [
   "click >=8.3.0",
+  "defusedxml >=0.7.1",
   "jinja2 >=3.1.6",
   "netCDF4 >=1.7.2",
   "psutil >=7.2.0",
@@ -100,7 +102,8 @@ dev = [
   # Development and testing tools
   "bump-my-version >=1.6.0",
   "cruft >=2.16.0",
-  "flit >=4.0,<5.0",
+  "build >=1.2",
+  "twine >=6",
   "pip >=26.2.1",
   "prek >=0.5.0",
   "watchdog >=6.0.0",
@@ -205,57 +208,9 @@ source = ["src/rookish/", "*/site-packages/rookish/"]
 [tool.coverage.run]
 omit = ["tests/*.py"]
 relative_files = true
-source = ["rookish"]
+source = ["rookish", "cuckoo"]
 
 [tool.deptry]
-
-[tool.flit.sdist]
-include = [
-  ".zenodo.json",
-  "AUTHORS.rst",
-  "CHANGELOG.rst",
-  "CONTRIBUTING.rst",
-  "LICENSE",
-  "Makefile",
-  "README.rst",
-  "environment.yml",
-  "environment-dev.yml",
-  "environment-docs.yml",
-  "docs/source/_static/*.ico",
-  "docs/source/_static/*.rst",
-  "docs/source/_static/*.svg",
-  "docs/Makefile",
-  "docs/source/*.rst",
-  "docs/source/conf.py",
-  "docs/source/notebooks/*.nblink",
-  "docs/source/notebooks/*.rst",
-  "notebooks/*.ipynb",
-  "notebooks/*.rst",
-  "notebooks/environment.yml",
-  "pyproject.toml",
-  "src/rookish",
-  "tests/*.py",
-  "tox.toml"
-]
-exclude = [
-  "*.py[co]",
-  "__pycache__",
-  ".dockerignore",
-  ".editorconfig",
-  ".github",
-  ".gitignore",
-  ".pre-commit-config.yaml",
-  ".readthedocs.yml",
-  ".yamllint.yaml",
-  ".zizmor.yml",
-  "CI/*.in",
-  "CI/*.txt",
-  "Dockerfile",
-  "docker-compose.yml",
-  "docs/source/_*",
-  "docs/source/apidoc/rookish*.rst",
-  "docs/source/apidoc/modules.rst"
-]
 
 [tool.mypy]
 files = "."
@@ -307,7 +262,7 @@ markers = [
 ]
 
 [tool.ruff]
-src = ["rookish"]
+src = ["src"]
 line-length = 150
 exclude = [
   ".eggs",
@@ -375,6 +330,19 @@ max-doc-length = 180
 [tool.ruff.lint.pydocstyle]
 convention = "numpy"
 
+[tool.setuptools]
+package-dir = { "" = "src" }
+py-modules = ["cuckoo"]
+
+[tool.setuptools.dynamic]
+version = { attr = "rookish.__version__.__version__" }
+
+[tool.setuptools.package-data]
+rookish = ["default.cfg", "templates/*.cfg"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
 [tool.tomlsort]
 sort_first = ["build-system", "project"]
 
@@ -383,5 +351,5 @@ exclude = []
 ignore_decorators = ["@pytest.fixture"]
 ignore_names = []
 min_confidence = 90
-paths = ["src/rookish", "tests"]
+paths = ["src/rookish", "src/cuckoo.py", "tests"]
 sort_by_size = true
