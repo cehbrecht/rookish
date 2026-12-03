@@ -11,6 +11,7 @@ from wsgiref.types import StartResponse, WSGIApplication, WSGIEnvironment
 from defusedxml.common import DefusedXmlException
 from defusedxml.ElementTree import ParseError, fromstring
 import requests
+from urllib3.exceptions import ReadTimeoutError
 from werkzeug.datastructures import Headers
 from werkzeug.http import remove_hop_by_hop_headers
 from werkzeug.wrappers import Request, Response
@@ -164,9 +165,13 @@ class Cuckoo:
                 # let Werkzeug recalculate its length for the decoded bytes.
                 response_headers = {key: value for key, value in _forward_headers(remote.headers).items() if key.lower() != "content-encoding"}
                 return Response(remote.content, status=remote.status_code, headers=response_headers)
-        except requests.Timeout:
-            self.logger.warning("Cuckoo forwarding timed out endpoint=%r", endpoint)
-            return Response("Cuckoo: remote WPS timed out.\n", status=504, mimetype="text/plain")
-        except requests.RequestException:
+        except requests.RequestException as error:
+            # Requests wraps urllib3 body-read timeouts in ConnectionError,
+            # including during eager response consumption in requests.request.
+            if isinstance(error, requests.Timeout) or (
+                isinstance(error, requests.ConnectionError) and error.args and isinstance(error.args[0], ReadTimeoutError)
+            ):
+                self.logger.warning("Cuckoo forwarding timed out endpoint=%r", endpoint)
+                return Response("Cuckoo: remote WPS timed out.\n", status=504, mimetype="text/plain")
             self.logger.warning("Cuckoo forwarding failed endpoint=%r", endpoint)
             return Response("Cuckoo: remote WPS connection failed.\n", status=502, mimetype="text/plain")

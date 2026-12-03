@@ -11,4 +11,5 @@ dependencies:
   - defusedxml >=0.7.1
   - pywps >=4.7.0
   - requests >=2.32.0
+  - urllib3 >=2.0
   - werkzeug >=3.1.0

@@ -1,8 +1,10 @@
 import json
 from io import BytesIO
+from unittest.mock import Mock
 
 import pytest
 import requests
+from urllib3.exceptions import ReadTimeoutError
 from werkzeug.test import Client, EnvironBuilder
 from werkzeug.wrappers import Request, Response
 
@@ -171,6 +173,22 @@ def test_remote_failure_is_not_executed_locally(monkeypatch, error):
     response = client.get("/wps?request=Execute&identifier=subset&DataInputs=collection=remote.tas")
     assert response.status_code == (504 if issubclass(error, requests.Timeout) else 502)
     assert "X-Local" not in response.headers
+
+
+def test_response_body_timeout_returns_gateway_timeout(monkeypatch):
+    remote = requests.Response()
+    remote.status_code = 200
+    remote.raw = Mock()
+    remote.raw.stream.side_effect = ReadTimeoutError(None, REMOTE, "response body timed out")
+    monkeypatch.setattr("cuckoo.requests.request", lambda *args, **kwargs: remote)
+
+    response = Client(Cuckoo(local_app, routes={"remote.tas": REMOTE})).get("/wps?request=Execute&identifier=subset&DataInputs=collection=remote.tas")
+
+    assert response.status_code == 504
+    assert response.data == b"Cuckoo: remote WPS timed out.\n"
+    assert "X-Local" not in response.headers
+    remote.raw.stream.assert_called_once()
+    remote.raw.close.assert_called_once()
 
 
 @pytest.mark.parametrize("status", [202, 302, 400, 500])

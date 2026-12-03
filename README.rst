@@ -106,8 +106,8 @@ Malformed or unsafe XML is passed through for PyWPS to handle. Local requests
 and responses retain their existing behavior, including asynchronous execution
 and the Rooki notebooks.
 
-The standalone ``cuckoo`` module depends only on Python, requests, Werkzeug, and
-defusedxml. It can wrap any WSGI application with ``Cuckoo(app)``; outside
+The standalone ``cuckoo`` module depends only on Python, requests, urllib3,
+Werkzeug, and defusedxml. It can wrap any WSGI application with ``Cuckoo(app)``; outside
 Rookish it uses the standard Python logger named ``cuckoo``.
 
 Configure static routes
