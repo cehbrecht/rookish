@@ -24,6 +24,7 @@ dependencies:
   - nbsphinx >=0.9.8
   - nbval >=0.10.0
   - numpydoc >=1.10.0
+  - pandoc
   - prek >=0.5.0
   - pytest >=9.0.2
   - pytest-cov >=7.1.0

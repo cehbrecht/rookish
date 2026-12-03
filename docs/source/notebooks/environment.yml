@@ -1,0 +1,14 @@
+# conda env create -f environment.yml
+name: rookish-notebooks
+channels:
+  - conda-forge
+  - nodefaults
+dependencies:
+  - python >=3.11,<3.13
+  - pip
+  - jupyterlab >=4
+  - ipykernel >=6
+  - netcdf4 >=1.7.2
+  - xarray >=2024.1
+  - pip:
+      - rooki >=0.6.5

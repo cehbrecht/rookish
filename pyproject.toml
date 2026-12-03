@@ -53,6 +53,13 @@ rookish = "rookish.cli:cli"
 "About Birdhouse" = "https://birdhouse.readthedocs.io"
 
 [dependency-groups]
+notebooks = [
+  "ipykernel >=6",
+  "jupyterlab >=4",
+  "netCDF4 >=1.7.2",
+  "rooki >=0.6.5",
+  "xarray >=2024.1"
+]
 lint = [
   # Linting tools
   "codespell >=2.4.2",
@@ -221,6 +228,7 @@ include = [
   "docs/source/conf.py",
   "docs/source/notebooks/*.ipynb",
   "docs/source/notebooks/*.rst",
+  "docs/source/notebooks/environment.yml",
   "pyproject.toml",
   "src/rookish",
   "tests/*.py",
