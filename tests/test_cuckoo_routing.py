@@ -8,7 +8,10 @@ from urllib3.exceptions import ReadTimeoutError
 from werkzeug.test import Client, EnvironBuilder
 from werkzeug.wrappers import Request, Response
 
-from cuckoo import Cuckoo, FORWARDED_HEADER, _datasets, _inspect
+from cuckoo import Cuckoo
+from cuckoo.forwarding import FORWARDED_HEADER
+from cuckoo.inspection import inspect_request
+from cuckoo.routing import extract_datasets
 
 
 REMOTE = "http://remote.test/wps"
@@ -61,7 +64,7 @@ def forwarding(monkeypatch):
         calls.append((method, url, kwargs))
         return remote_response()
 
-    monkeypatch.setattr("cuckoo.requests.request", send)
+    monkeypatch.setattr("cuckoo.forwarding.requests.request", send)
     return calls
 
 
@@ -103,11 +106,11 @@ def test_forward_execute(forwarding, identifier, method):
 
 @pytest.mark.parametrize("identifier", ["subset", "average"])
 def test_collection_extraction(identifier):
-    assert _datasets(identifier, {"collection": ["dataset.one"], "dims": ["time"], "dataset": ["ignored"]}) == {"dataset.one"}
+    assert extract_datasets(identifier, {"collection": ["dataset.one"], "dims": ["time"], "dataset": ["ignored"]}) == {"dataset.one"}
 
 
 def test_workflow_uses_inputs_not_step_references():
-    assert _datasets("orchestrate", {"workflow": [json.dumps(WORKFLOW)]}) == {"remote.tas", "remote.pr"}
+    assert extract_datasets("orchestrate", {"workflow": [json.dumps(WORKFLOW)]}) == {"remote.tas", "remote.pr"}
 
 
 @pytest.mark.parametrize("workflow", ["{broken", "[]", '{"steps": []}', '{"inputs": {"tas": {"unknown": "remote.tas"}}}'])
@@ -168,7 +171,7 @@ def test_remote_failure_is_not_executed_locally(monkeypatch, error):
     def send(*args, **kwargs):
         raise error("remote failed")
 
-    monkeypatch.setattr("cuckoo.requests.request", send)
+    monkeypatch.setattr("cuckoo.forwarding.requests.request", send)
     client = Client(Cuckoo(local_app, routes={"remote.tas": REMOTE}))
     response = client.get("/wps?request=Execute&identifier=subset&DataInputs=collection=remote.tas")
     assert response.status_code == (504 if issubclass(error, requests.Timeout) else 502)
@@ -180,7 +183,7 @@ def test_response_body_timeout_returns_gateway_timeout(monkeypatch):
     remote.status_code = 200
     remote.raw = Mock()
     remote.raw.stream.side_effect = ReadTimeoutError(None, REMOTE, "response body timed out")
-    monkeypatch.setattr("cuckoo.requests.request", lambda *args, **kwargs: remote)
+    monkeypatch.setattr("cuckoo.forwarding.requests.request", lambda *args, **kwargs: remote)
 
     response = Client(Cuckoo(local_app, routes={"remote.tas": REMOTE})).get("/wps?request=Execute&identifier=subset&DataInputs=collection=remote.tas")
 
@@ -206,7 +209,7 @@ def test_remote_status_and_body_are_preserved(monkeypatch, status):
             },
         )
 
-    monkeypatch.setattr("cuckoo.requests.request", send)
+    monkeypatch.setattr("cuckoo.forwarding.requests.request", send)
     response = Client(Cuckoo(local_app, routes={"remote.tas": REMOTE})).get("/wps?request=Execute&identifier=subset&DataInputs=collection=remote.tas")
     assert response.status_code == status
     assert response.data == b"original remote body"
@@ -226,7 +229,7 @@ def test_one_hop_and_loop_prevention(monkeypatch, remote_route):
         response = destination.open(url, base_url="http://remote.test", method=method, headers=kwargs["headers"], data=kwargs["data"])
         return remote_response(response.data, response.status_code, dict(response.headers))
 
-    monkeypatch.setattr("cuckoo.requests.request", send)
+    monkeypatch.setattr("cuckoo.forwarding.requests.request", send)
     response = Client(Cuckoo(local_app, routes={"remote.tas": REMOTE})).get("/wps?request=Execute&identifier=subset&DataInputs=collection=remote.tas")
     assert response.status_code == (200 if remote_route is None else 508)
     assert len(calls) == 1
@@ -267,5 +270,5 @@ def test_reference_workflow_is_not_fetched(forwarding):
 
 def test_kvp_encoded_dataset():
     request = Request(EnvironBuilder(query_string="request=Execute&identifier=subset&DataInputs=collection%3Ddataset%252Fone").get_environ())
-    _, identifier, inputs, _ = _inspect(request)
-    assert _datasets(identifier, inputs) == {"dataset/one"}
+    _, identifier, inputs, _ = inspect_request(request)
+    assert extract_datasets(identifier, inputs) == {"dataset/one"}

@@ -206,6 +206,7 @@ ignore-words-list = "astroid,thirdparty"
 
 [tool.coverage.paths]
 source = ["src/rookish/", "*/site-packages/rookish/"]
+cuckoo = ["src/cuckoo/", "*/site-packages/cuckoo/"]
 
 [tool.coverage.run]
 omit = ["tests/*.py"]
@@ -334,7 +335,6 @@ convention = "numpy"
 
 [tool.setuptools]
 package-dir = { "" = "src" }
-py-modules = ["cuckoo"]
 
 [tool.setuptools.dynamic]
 version = { attr = "rookish.__version__.__version__" }
@@ -353,5 +353,5 @@ exclude = []
 ignore_decorators = ["@pytest.fixture"]
 ignore_names = []
 min_confidence = 90
-paths = ["src/rookish", "src/cuckoo.py", "tests"]
+paths = ["src/rookish", "src/cuckoo", "tests"]
 sort_by_size = true
