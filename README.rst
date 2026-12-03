@@ -223,7 +223,12 @@ network; B executes it locally. Other collections execute on whichever
 instance nginx selects. Only nginx publishes a host port.
 
 Gunicorn serves WPS requests. nginx serves status XML and output files from
-three named volumes mounted read-only into nginx. Each instance advertises
+one named volume, ``outputs``, shared by all three Rookish instances and
+mounted read-only into nginx. Docker manages this shared disk directly. A
+small ``init-storage`` container creates the instance directories once and
+exits before the Rookish instances start; it does not run a storage server.
+Each instance writes to its own
+subdirectory (``/srv/outputs/a``, ``b`` or ``c``) and advertises
 its own prefix: ``/outputs/a``, ``/outputs/b`` or ``/outputs/c``. Status polling
 and downloads bypass the WPS upstream, so they always reach the correct
 files. No Werkzeug development server or sticky sessions are needed.
@@ -256,11 +261,11 @@ Inspect logs and stop the stack with::
     docker compose logs -f
     docker compose down
 
-Output volumes survive ``down``; ``docker compose down -v`` deletes the demo
+The output volume survives ``down``; ``docker compose down -v`` deletes the demo
 outputs. Work directories and SQLite state are temporary, so stop the stack
 after jobs finish. The configuration is in ``etc/compose/``. It uses three
 fixed backends; do not use ``--scale`` without giving additional instances
-their own output prefixes and volumes and updating the nginx upstream.
+their own output prefixes and subdirectories and updating the nginx upstream.
 
 Documentation
 -------------

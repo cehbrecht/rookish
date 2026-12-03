@@ -1,6 +1,9 @@
 x-rookish: &rookish
   image: cehbrecht/rookish
   pull_policy: never
+  depends_on:
+    init-storage:
+      condition: service_completed_successfully
   healthcheck:
     test: [ "CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5000/wps?service=WPS&request=GetCapabilities', timeout=5).read()" ]
     interval: 5s
@@ -13,15 +16,19 @@ x-environment: &environment
   ROOKISH_PUBLIC_URL: ${ROOKISH_PUBLIC_URL:-http://localhost:5000}
 
 services:
+  init-storage:
+    image: busybox:stable
+    command: [ "mkdir", "-p", "/srv/outputs/a", "/srv/outputs/b", "/srv/outputs/c" ]
+    volumes:
+      - outputs:/srv/outputs
+
   nginx:
     image: nginx:stable-alpine
     ports:
       - "${ROOKISH_PORT:-5000}:80"
     volumes:
       - ./etc/compose/nginx.conf:/etc/nginx/nginx.conf:ro
-      - outputs-a:/srv/outputs/a:ro
-      - outputs-b:/srv/outputs/b:ro
-      - outputs-c:/srv/outputs/c:ro
+      - outputs:/srv/outputs:ro
     depends_on:
       rookish-a:
         condition: service_healthy
@@ -39,7 +46,7 @@ services:
       ROOKISH_INSTANCE: a
     volumes:
       - ./etc/compose/rookish.cfg:/etc/rookish/rookish.cfg:ro
-      - outputs-a:/srv/outputs
+      - outputs:/srv/outputs
 
   rookish-b:
     <<: *rookish
@@ -48,7 +55,7 @@ services:
       ROOKISH_INSTANCE: b
     volumes:
       - ./etc/compose/local.cfg:/etc/rookish/rookish.cfg:ro
-      - outputs-b:/srv/outputs
+      - outputs:/srv/outputs
 
   rookish-c:
     <<: *rookish
@@ -57,9 +64,7 @@ services:
       ROOKISH_INSTANCE: c
     volumes:
       - ./etc/compose/rookish.cfg:/etc/rookish/rookish.cfg:ro
-      - outputs-c:/srv/outputs
+      - outputs:/srv/outputs
 
 volumes:
-  outputs-a:
-  outputs-b:
-  outputs-c:
+  outputs:
