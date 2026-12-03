@@ -3,6 +3,23 @@
 Configuration
 =============
 
+Asynchronous execution
+----------------------
+
+Rookish uses PyWPS's detached processing backend by default on macOS/Linux::
+
+    [processing]
+    mode = detachprocessing
+
+This setting is loaded automatically by ``rookish start`` and the WSGI app.
+It avoids pickling PyWPS process objects with Python's spawn/forkserver
+multiprocessing start methods. No custom configuration is needed.
+
+Clients request asynchronous execution with ``storeExecuteResponse=true`` and
+``status=true``, then poll the returned ``statusLocation`` until completion.
+For rooki, set ``ROOK_MODE=async`` before importing the client, as the demo
+notebooks do. Synchronous requests remain supported.
+
 Command-line options
 --------------------
 

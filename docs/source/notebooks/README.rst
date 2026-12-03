@@ -46,8 +46,9 @@ opens it with xarray, and displays provenance references. The final cell closes
 the dataset and removes the temporary local downloads.
 
 Each notebook sets ``ROOK_URL`` before importing rooki. Edit that value for
-another deployment and rerun from the first cell. The demos use synchronous
-execution. Documentation builds display them without sending service requests.
+another deployment and rerun from the first cell. The demos use asynchronous
+execution with the default detached processing backend in rookish.
+Documentation builds display them without sending service requests.
 
 Update the environment
 ----------------------
