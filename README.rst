@@ -79,6 +79,20 @@ inside that Metalink document. Each execution has its own output location.
 Documentation
 -------------
 
+Rooki demo notebooks for ``subset``, ``average``, and ``orchestrate`` are in
+`notebooks <notebooks/README.rst>`_. Each shows a request,
+Metalink inspection, a NetCDF download, and opening the synthetic result with
+xarray. Create their separate environment and launch JupyterLab from the
+repository root::
+
+    cd notebooks
+    conda env create -f environment.yml
+    conda activate rookish-notebooks
+    jupyter lab
+
+Keep ``rookish start`` running in the ``rookish`` environment in another terminal.
+See the notebook README for setup and environment update instructions.
+
 Learn more about Rookish in its official documentation at https://rookish.readthedocs.io.
 
 Submit bug reports, questions and feature requests at https://github.com/cehbrecht/rookish/issues

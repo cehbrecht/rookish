@@ -1,13 +1,17 @@
 import json
+from pathlib import Path
+import time
 from urllib.parse import urlparse
 from xml.etree import ElementTree  # noqa: S405 - parses only locally generated test outputs
 
 import pytest
+from lxml import etree
 from netCDF4 import Dataset
 from pywps import Service
 from pywps.tests import WpsClient, WpsTestResponse, assert_response_success
 from werkzeug.middleware.shared_data import SharedDataMiddleware
 
+import rookish
 from rookish.processes.wps_average import Average
 from rookish.processes.wps_orchestrate import Orchestrate
 from rookish.processes.wps_subset import Subset
@@ -25,17 +29,36 @@ def dummy_client(tmp_path):
         f"workdir = {tmp_path}\n[logging]\ndatabase = sqlite:///{tmp_path / 'logs.sqlite'}\n",
         encoding="utf-8",
     )
-    service = Service(processes=[Subset(), Average(), Orchestrate()], cfgfiles=[str(config)])
+    default_config = Path(rookish.__file__).with_name("default.cfg")
+    service = Service(processes=[Subset(), Average(), Orchestrate()], cfgfiles=[str(default_config), str(config)])
     return WpsClient(SharedDataMiddleware(service, {"/outputs": str(outputpath)}), WpsTestResponse)
 
 
-def _assert_execute_and_download(dummy_client, identifier, inputs):
+def _assert_execute_and_download(dummy_client, identifier, inputs, asynchronous=False):
+    query = {"service": "WPS", "version": "1.0.0", "request": "Execute", "identifier": identifier, "DataInputs": inputs}
+    if asynchronous:
+        query.update(storeExecuteResponse="true", status="true")
     response = dummy_client.get(
         "/wps",
-        query_string={"service": "WPS", "version": "1.0.0", "request": "Execute", "identifier": identifier, "DataInputs": inputs},
+        query_string=query,
     )
-    assert_response_success(response)
-    outputs = get_output(response.xml)
+    if asynchronous:
+        assert response.status_code == 200
+        status_url = response.xml.attrib["statusLocation"]
+        assert status_url
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline:
+            response = dummy_client.get(urlparse(status_url).path)
+            if response.status_code == 200 and (b"ProcessSucceeded" in response.data or b"ProcessFailed" in response.data):
+                break
+            time.sleep(0.05)
+        assert response.status_code == 200
+        document = etree.fromstring(response.data)  # noqa: S320 - locally generated status document
+        assert document.find("{http://www.opengis.net/wps/1.0.0}Status/{http://www.opengis.net/wps/1.0.0}ProcessSucceeded") is not None
+    else:
+        assert_response_success(response)
+        document = response.xml
+    outputs = get_output(document)
     assert set(outputs) == {"output", "prov", "prov_plot"}
 
     metalink_response = dummy_client.get(urlparse(outputs["output"]).path)
@@ -67,6 +90,18 @@ def test_wps_subset(dummy_client):
         "collection=does.not.exist;time=1900/2100;time_components=month:01,02;area=0,0,1,1;level=1000;"
         "original_files=true;pre_checked=true;apply_fixes=false",
     )
+
+
+@pytest.mark.parametrize(
+    ("identifier", "inputs"),
+    [
+        ("subset", "collection=dummy;time=2000-01-01/2000-01-02"),
+        ("average", "collection=dummy;dims=time"),
+        ("orchestrate", 'workflow={"steps": []}@mimeType=application/json'),
+    ],
+)
+def test_async_execute_and_download(dummy_client, identifier, inputs):
+    _assert_execute_and_download(dummy_client, identifier, inputs, asynchronous=True)
 
 
 def test_wps_subset_collection_only(dummy_client):

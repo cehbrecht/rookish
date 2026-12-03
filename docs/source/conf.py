@@ -44,6 +44,7 @@ extensions = [
     "sphinx.ext.viewcode",
     "IPython.sphinxext.ipython_console_highlighting",
     "nbsphinx",
+    "nbsphinx_link",
     "pywps.ext_autodoc",
     'sphinx_codeautolink',
     'sphinx_copybutton',
