@@ -105,7 +105,7 @@ def test_factory_configuration(tmp_path, monkeypatch):
     monkeypatch.delenv("PYWPS_CFG", raising=False)
     config = tmp_path / "cuckoo.cfg"
     config.write_text("[cuckoo]\nenabled = true\n")
-    assert isinstance(create_app(), Service)
+    assert isinstance(create_app(), Cuckoo)
     app = create_app([str(config)])
     assert isinstance(app, Cuckoo)
     assert isinstance(app.app, Service)

@@ -79,12 +79,13 @@ inside that Metalink document. Each execution has its own output location.
 Cuckoo request inspection
 -------------------------
 
-Cuckoo is an optional transparent WSGI broker middleware, disabled by default.
-To enable it, add this section to a PyWPS configuration file (for example,
+Cuckoo is a transparent WSGI broker middleware, enabled by default for the demo.
+Run ``rookish start`` to use it. To disable it, add this section to a PyWPS
+configuration file (for example,
 ``cuckoo.cfg``)::
 
     [cuckoo]
-    enabled = true
+    enabled = false
 
 Start Rookish with that file::
 
@@ -92,7 +93,7 @@ Start Rookish with that file::
 
 Alternatively set ``PYWPS_CFG`` to the configuration file path. It takes
 precedence over files passed to ``create_app`` or ``--config``. Set
-``enabled = false`` to disable inspection.
+``enabled = true`` to re-enable inspection.
 
 Cuckoo logs the HTTP method, WPS request type, and process identifier at INFO
 level through ``PYWPS.cuckoo``, using the existing PyWPS logging configuration.
