@@ -132,11 +132,11 @@ test-tox: install-tox ## run tests on every available Python version with tox
 
 test-notebooks: notebook-sanitizer ## run notebook-based tests
 	@echo "Running notebook-based tests"
-	@bash -c "env WPS_URL=$(WPS_URL) pytest --nbval --rootdir tests/ --verbose $(CURDIR)/docs/source/notebooks/ --sanitize-with $(CURDIR)/docs/source/output-sanitize.cfg --ignore $(CURDIR)/docs/source/notebooks/.ipynb_checkpoints"
+	@bash -c "env WPS_URL=$(WPS_URL) pytest --nbval --rootdir tests/ --verbose $(CURDIR)/notebooks/ --sanitize-with $(CURDIR)/docs/source/output-sanitize.cfg --ignore $(CURDIR)/notebooks/.ipynb_checkpoints"
 
 test-notebooks-lax: notebook-sanitizer ## run tests on notebooks but don't be so strict about outputs
 	@echo "Running notebook-based tests"
-	@bash -c "env WPS_URL=$(WPS_URL) pytest --nbval-lax --rootdir tests/ --verbose $(CURDIR)/docs/source/notebooks/ --ignore $(CURDIR)/docs/source/notebooks/.ipynb_checkpoints"
+	@bash -c "env WPS_URL=$(WPS_URL) pytest --nbval-lax --rootdir tests/ --verbose $(CURDIR)/notebooks/ --ignore $(CURDIR)/notebooks/.ipynb_checkpoints"
 
 coverage: install-test ## check code coverage quickly with the default Python
 	@bash -c 'coverage run --source rookish -m pytest'
@@ -169,9 +169,9 @@ notebook-sanitizer: ## sanitize notebooks with configuration file
 	@echo "Copying notebook output sanitizer ..."
 	@-bash -c "curl -L $(SANITIZE_FILE) -o $(CURDIR)/docs/source/output-sanitize.cfg --silent"
 
-refresh-notebooks: ## refreshing all notebook outputs under docs/source/notebooks
-	@echo "Refresh all notebook outputs under docs/source/notebooks"
-	@bash -c 'for nb in $(CURDIR)/docs/source/notebooks/*.ipynb; do WPS_URL="$(WPS_URL)" jupyter nbconvert --to notebook --execute --ExecutePreprocessor.timeout=60 --output "$$nb" "$$nb"; sed -i "s@$(WPS_URL)/outputs/@$(OUTPUT_URL)/@g" "$$nb"; done; cd $(APP_ROOT)'
+refresh-notebooks: ## refreshing all notebook outputs under notebooks
+	@echo "Refresh all notebook outputs under notebooks"
+	@bash -c 'for nb in $(CURDIR)/notebooks/*.ipynb; do WPS_URL="$(WPS_URL)" jupyter nbconvert --to notebook --execute --ExecutePreprocessor.timeout=60 --output "$$nb" "$$nb"; sed -i "s@$(WPS_URL)/outputs/@$(OUTPUT_URL)/@g" "$$nb"; done; cd $(APP_ROOT)'
 
 ## Deployment targets:
 

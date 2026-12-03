@@ -80,12 +80,12 @@ Documentation
 -------------
 
 Rooki demo notebooks for ``subset``, ``average``, and ``orchestrate`` are in
-`docs/source/notebooks <docs/source/notebooks/README.rst>`_. Each shows a request,
+`notebooks <notebooks/README.rst>`_. Each shows a request,
 Metalink inspection, a NetCDF download, and opening the synthetic result with
 xarray. Create their separate environment and launch JupyterLab from the
 repository root::
 
-    cd docs/source/notebooks
+    cd notebooks
     conda env create -f environment.yml
     conda activate rookish-notebooks
     jupyter lab
