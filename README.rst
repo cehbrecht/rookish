@@ -44,7 +44,6 @@ marks the data as synthetic and records the process identifier.
 The Rook-style outputs are ``output`` (a Metalink v4 document containing a
 download URL for the NetCDF file), ``prov`` (dummy PROV-JSON), and ``prov_plot``
 (a fixed one-pixel PNG placeholder). Stored asynchronous execution is supported.
-The original template's ``hello`` example is no longer registered in the service.
 
 Run locally using the existing environment::
 

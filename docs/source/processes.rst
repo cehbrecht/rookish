@@ -7,10 +7,26 @@ Processes
     :local:
     :depth: 1
 
-Say Hello
----------
+Orchestrate
+-----------
 
-.. autoprocess:: rookish.processes.wps_say_hello.SayHello
+.. autoprocess:: rookish.processes.wps_orchestrate.Orchestrate
+   :docstring:
+   :skiplines: 1
+   :noindex:
+
+Subset
+------
+
+.. autoprocess:: rookish.processes.wps_subset.Subset
+   :docstring:
+   :skiplines: 1
+   :noindex:
+
+Average
+-------
+
+.. autoprocess:: rookish.processes.wps_average.Average
    :docstring:
    :skiplines: 1
    :noindex:
