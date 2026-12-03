@@ -20,6 +20,62 @@ Rookish (the bird)
 
 A WPS that looks like Rook but for testing only.
 
+Dummy processes
+---------------
+
+Rookish exposes three Rook-style WPS 1.0.0 processes:
+
+* ``subset`` accepts a required ``collection`` and optional ``time``,
+  ``time_components``, ``area``, ``level``, and ``original_files``.
+* ``average`` accepts a required ``collection`` and one to four ``dims``
+  values (``time``, ``level``, ``latitude``, ``longitude``, ``realization``).
+* ``orchestrate`` accepts a required ``workflow`` JSON document.
+
+``subset`` and ``average`` also accept the compatibility flags
+``pre_checked`` and ``apply_fixes``. All inputs are ignored after WPS input
+validation: collections need not exist, no climate data is opened, and no
+workflow steps, subsetting, or averaging are performed.
+
+Every execution generates a real NetCDF4 file containing ``tas(time, lat, lon)``
+with shape ``(2, 2, 3)`` and constant temperature 280 K. Coordinates cover
+2000-01-01/2000-01-02, latitudes 50/51, and longitudes 0/1/2. Metadata explicitly
+marks the data as synthetic and records the process identifier.
+
+The Rook-style outputs are ``output`` (a Metalink v4 document containing a
+download URL for the NetCDF file), ``prov`` (dummy PROV-JSON), and ``prov_plot``
+(a fixed one-pixel PNG placeholder). Stored asynchronous execution is supported.
+
+Run locally using the existing environment::
+
+    conda activate rookish
+    rookish start
+
+Example requests::
+
+    curl -G 'http://localhost:5000/wps' \
+      --data-urlencode 'service=WPS' \
+      --data-urlencode 'version=1.0.0' \
+      --data-urlencode 'request=Execute' \
+      --data-urlencode 'identifier=subset' \
+      --data-urlencode 'DataInputs=collection=dummy;time=2000-01-01/2000-01-02'
+
+    curl -G 'http://localhost:5000/wps' \
+      --data-urlencode 'service=WPS' \
+      --data-urlencode 'version=1.0.0' \
+      --data-urlencode 'request=Execute' \
+      --data-urlencode 'identifier=average' \
+      --data-urlencode 'DataInputs=collection=dummy;dims=time'
+
+    curl -G 'http://localhost:5000/wps' \
+      --data-urlencode 'service=WPS' \
+      --data-urlencode 'version=1.0.0' \
+      --data-urlencode 'request=Execute' \
+      --data-urlencode 'identifier=orchestrate' \
+      --data-urlencode 'DataInputs=workflow={"steps": []}@mimeType=application/json'
+
+Follow the ``output`` reference in the Execute response, then the NetCDF URL
+inside that Metalink document. Each execution has its own output location.
+
 Documentation
 -------------
 
