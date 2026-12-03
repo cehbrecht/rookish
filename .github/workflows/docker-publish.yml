@@ -74,12 +74,15 @@ jobs:
 
       - name: Run Docker image
         run: |
-          docker run --rm ${{ env.IMAGE_NAME }}:test sh -c '
-            rookish start -d
-            sleep 2s
-            rookish status
-            rookish stop
-          '
+          docker tag ${{ env.IMAGE_NAME }}:test ${{ env.IMAGE_NAME }}:latest
+          ROOKISH_PUBLIC_URL=http://nginx docker compose up --no-build -d --wait --wait-timeout 120
+          docker compose exec -T rookish-a python - http://nginx < scripts/check-compose.py
+
+      - name: Show Compose logs and stop containers
+        if: always()
+        run: |
+          docker compose logs
+          docker compose down
 
       - name: Publish image to Docker Hub
         if: ${{ github.event_name != 'pull_request' }}  # Never push image for pull requests

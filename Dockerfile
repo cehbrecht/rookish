@@ -17,7 +17,7 @@ WORKDIR /code
 # Create conda environment
 COPY environment.yml .
 RUN conda env create -n Rookish -f environment.yml && \
-    conda install -n Rookish gunicorn && \
+    conda install --yes -n Rookish gunicorn && \
     conda clean --all --yes
 
 # Add the project conda environment to the path
@@ -32,7 +32,7 @@ RUN pip install . --no-deps
 # Start WPS service on port 5000 on 0.0.0.0
 EXPOSE 5000
 
-CMD ["gunicorn", "--bind=0.0.0.0:5000", "rookish.wsgi:application"]
+CMD ["gunicorn", "--bind=0.0.0.0:5000", "--workers=1", "--timeout=120", "--access-logfile=-", "--error-logfile=-", "rookish.wsgi:application"]
 
 # docker build -t cehbrecht/rookish .
 # docker run -p 5000:5000 cehbrecht/rookish

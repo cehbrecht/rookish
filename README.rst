@@ -204,6 +204,64 @@ through A, set their ``ROOK_URL`` to ``http://localhost:5001/wps``; their
 ``dummy.tas`` inputs then execute on B. In a deployment, use endpoint and
 output URLs that the broker and clients can reach directly.
 
+Run the Cuckoo demo with Docker Compose
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Start nginx and three Rookish instances (A, B and C) from the repository root::
+
+    cp .env.example .env
+    docker compose up --build -d --wait
+
+Compose automatically loads ``ROOKISH_PORT`` and ``ROOKISH_PUBLIC_URL`` from
+``.env``. The example uses port 8080; edit it for your deployment. The local
+``.env`` file is ignored by Git; ``.env.example`` contains the shared defaults.
+
+The public endpoint is ``http://localhost:8080/wps``. nginx distributes WPS
+requests round robin across the three instances. Each runs Gunicorn with one
+worker and Cuckoo enabled. A and C forward ``dummy.tas`` to B over the Docker
+network; B executes it locally. Other collections execute on whichever
+instance nginx selects. Only nginx publishes a host port.
+
+Gunicorn serves WPS requests. nginx serves status XML and output files from
+three named volumes mounted read-only into nginx. Each instance advertises
+its own prefix: ``/outputs/a``, ``/outputs/b`` or ``/outputs/c``. Status polling
+and downloads bypass the WPS upstream, so they always reach the correct
+files. No Werkzeug development server or sticky sessions are needed.
+Each instance has its own temporary work directory, log and SQLite database.
+Keep one Gunicorn worker per instance for this demo; add instances to scale
+it rather than creating independent PyWPS scheduling state within a container.
+
+Submit the asynchronous request above to ``http://localhost:8080/wps``.
+For ``dummy.tas``, ``statusLocation`` always points to
+``http://localhost:8080/outputs/b/...``, including when A or C received the
+request. With ``local.tas``, jobs execute across all three instances. The
+``X-Rookish-Upstream`` response header identifies the initial Gunicorn backend.
+The notebooks can use ``ROOK_URL=http://localhost:8080/wps``.
+
+With a Rookish Python environment activated, verify round robin, forwarding,
+async completion and output downloads (including NetCDF) for all three
+processes::
+
+    python scripts/check-compose.py http://localhost:8080
+
+To use a different host port or advertise an address reachable from another
+machine, edit both values in ``.env`` (no trailing slash on the URL). Shell
+variables can override the file for a single command::
+
+    ROOKISH_PORT=8081 ROOKISH_PUBLIC_URL=http://localhost:8081 docker compose up -d --wait
+    python scripts/check-compose.py http://localhost:8081
+
+Inspect logs and stop the stack with::
+
+    docker compose logs -f
+    docker compose down
+
+Output volumes survive ``down``; ``docker compose down -v`` deletes the demo
+outputs. Work directories and SQLite state are temporary, so stop the stack
+after jobs finish. The configuration is in ``etc/compose/``. It uses three
+fixed backends; do not use ``--scale`` without giving additional instances
+their own output prefixes and volumes and updating the nginx upstream.
+
 Documentation
 -------------
 
