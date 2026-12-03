@@ -9,5 +9,7 @@ def test_wps_caps():
     resp = client.get(service="wps", request="getcapabilities", version="1.0.0")
     names = resp.xpath_text("/wps:Capabilities" "/wps:ProcessOfferings" "/wps:Process" "/ows:Identifier")
     assert sorted(names.split()) == [
-        "hello",
+        "average",
+        "orchestrate",
+        "subset",
     ]

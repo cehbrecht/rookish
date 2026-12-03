@@ -1,7 +1,11 @@
 """Processes module."""
 
-from .wps_say_hello import SayHello
+from .wps_average import Average
+from .wps_orchestrate import Orchestrate
+from .wps_subset import Subset
 
 processes = [
-    SayHello(),
+    Orchestrate(),
+    Subset(),
+    Average(),
 ]
