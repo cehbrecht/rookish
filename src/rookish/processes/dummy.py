@@ -102,7 +102,7 @@ class DummyProcess(Process):
             status_supported=True,
         )
 
-    def _handler(self, request, response):
+    def _handler(self, _request, response):
         workdir = Path(self.workdir)
         result = workdir / f"{self.identifier}-dummy.nc"
         write_dummy_netcdf(result, self.identifier)
