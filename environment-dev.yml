@@ -1,0 +1,39 @@
+name: rookish
+channels:
+  - conda-forge
+  - nodefaults
+dependencies:
+  - python >=3.11,<3.15
+  - click >=8.3.0
+  - jinja2 >=3.1.6
+  - psutil >=7.2.0
+  - pywps >=4.7.0
+  - werkzeug >=3.1.0
+  # development
+  - bump-my-version >=1.6.0
+  - codespell >=2.4.2
+  - coverage >=7.13.0
+  - cruft >=2.16.0
+  - deptry >=0.25.1
+  - flake8 >=7.3.0
+  - flake8-rst-docstrings >=0.4.0
+  - flit >=4.0,<5.0
+  - ipython >=9.0.0
+  - mypy >=2.4.0
+  - nbsphinx >=0.9.8
+  - nbval >=0.10.0
+  - numpydoc >=1.10.0
+  - prek >=0.5.0
+  - pytest >=9.0.2
+  - pytest-cov >=7.1.0
+  - ruff >=0.15.0
+  - sphinx >=9.0.2
+  - sphinx-autobuild >=2024.4.16
+  - sphinx-click >=6.2.0
+  - sphinx-codeautolink >=0.16.2
+  - sphinx-copybutton >=0.5.2
+  - tox >=4.67.1
+  - tox-gh >=1.9.0
+  - vulture >=2.14
+  - watchdog >=6.0.0
+  - yamllint >=1.38.0
