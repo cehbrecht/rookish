@@ -119,7 +119,7 @@ install-tox: install-tox ## install base dependencies needed for running tox
 
 lint: install-lint ## check style
 	@echo "Running flake8 code style checks ..."
-	@bash -c 'ruff check src/rookish tests'
+	@bash -c 'ruff check src tests'
 
 ## Testing targets:
 
@@ -139,7 +139,7 @@ test-notebooks-lax: notebook-sanitizer ## run tests on notebooks but don't be so
 	@bash -c "env WPS_URL=$(WPS_URL) pytest --nbval-lax --rootdir tests/ --verbose $(CURDIR)/notebooks/ --ignore $(CURDIR)/notebooks/.ipynb_checkpoints"
 
 coverage: install-test ## check code coverage quickly with the default Python
-	@bash -c 'coverage run --source rookish -m pytest'
+	@bash -c 'coverage run --source rookish,cuckoo -m pytest'
 	@bash -c 'coverage report -m'
 	@bash -c 'coverage html'
 	$(BROWSER) htmlcov/index.html
@@ -177,9 +177,9 @@ refresh-notebooks: ## refreshing all notebook outputs under notebooks
 
 dist: clean ## build source and wheel package
 	@echo "Building source and wheel package ..."
-	@python -m flit build
+	@python -m build
 	@bash -c 'ls -l dist/'
 
 release: dist ## upload source and wheel packages
 	@echo "Uploading source and wheel packages ..."
-	@python -m flit publish dist/*
+	@python -m twine upload dist/*

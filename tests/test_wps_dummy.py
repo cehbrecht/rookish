@@ -1,5 +1,4 @@
 import json
-from pathlib import Path
 import time
 from urllib.parse import urlparse
 from xml.etree import ElementTree  # noqa: S405 - parses only locally generated test outputs
@@ -7,30 +6,26 @@ from xml.etree import ElementTree  # noqa: S405 - parses only locally generated 
 import pytest
 from lxml import etree
 from netCDF4 import Dataset
-from pywps import Service
 from pywps.tests import WpsClient, WpsTestResponse, assert_response_success
 from werkzeug.middleware.shared_data import SharedDataMiddleware
 
-import rookish
-from rookish.processes.wps_average import Average
-from rookish.processes.wps_orchestrate import Orchestrate
-from rookish.processes.wps_subset import Subset
+from rookish.wsgi import create_app
 
 from .common import get_output
 
 
-@pytest.fixture
-def dummy_client(tmp_path):
+@pytest.fixture(params=[False, True], ids=["direct", "cuckoo"])
+def dummy_client(tmp_path, request):
     outputpath = tmp_path / "outputs"
     outputpath.mkdir()
     config = tmp_path / "pywps.cfg"
     config.write_text(
         f"[server]\noutputpath = {outputpath}\noutputurl = http://localhost/outputs\n"
-        f"workdir = {tmp_path}\n[logging]\ndatabase = sqlite:///{tmp_path / 'logs.sqlite'}\n",
+        f"workdir = {tmp_path}\n[logging]\ndatabase = sqlite:///{tmp_path / 'logs.sqlite'}\n"
+        f"[cuckoo]\nenabled = {request.param}\n",
         encoding="utf-8",
     )
-    default_config = Path(rookish.__file__).with_name("default.cfg")
-    service = Service(processes=[Subset(), Average(), Orchestrate()], cfgfiles=[str(default_config), str(config)])
+    service = create_app([str(config)])
     return WpsClient(SharedDataMiddleware(service, {"/outputs": str(outputpath)}), WpsTestResponse)
 
 
