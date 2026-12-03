@@ -22,6 +22,8 @@ permissions:
 jobs:
   build-publish:
     name: Test and Publish image
+    # Opt in with the ENABLE_DOCKER repository variable after configuring Docker Hub credentials.
+    if: ${{ vars.ENABLE_DOCKER == 'true' }}
     runs-on: ubuntu-latest
     env:
       IMAGE_NAME: cehbrecht/rookish
