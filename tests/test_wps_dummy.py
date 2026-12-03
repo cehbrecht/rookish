@@ -29,15 +29,7 @@ def dummy_client(tmp_path):
     return WpsClient(SharedDataMiddleware(service, {"/outputs": str(outputpath)}), WpsTestResponse)
 
 
-@pytest.mark.parametrize(
-    ("identifier", "inputs"),
-    [
-        ("subset", "collection=does.not.exist;time=1900/2100;area=0,0,1,1;level=1000;original_files=true"),
-        ("average", "collection=does.not.exist;dims=time;dims=latitude"),
-        ("orchestrate", 'workflow={"steps": []}@mimeType=application/json'),
-    ],
-)
-def test_execute_and_download(dummy_client, identifier, inputs):
+def _assert_execute_and_download(dummy_client, identifier, inputs):
     response = dummy_client.get(
         "/wps",
         query_string={"service": "WPS", "version": "1.0.0", "request": "Execute", "identifier": identifier, "DataInputs": inputs},
@@ -66,6 +58,45 @@ def test_execute_and_download(dummy_client, identifier, inputs):
     plot = dummy_client.get(urlparse(outputs["prov_plot"]).path)
     assert plot.status_code == 200
     assert plot.data.startswith(b"\x89PNG\r\n\x1a\n")
+
+
+def test_wps_subset(dummy_client):
+    _assert_execute_and_download(
+        dummy_client,
+        "subset",
+        "collection=does.not.exist;time=1900/2100;time_components=month:01,02;area=0,0,1,1;level=1000;"
+        "original_files=true;pre_checked=true;apply_fixes=false",
+    )
+
+
+def test_wps_subset_collection_only(dummy_client):
+    _assert_execute_and_download(dummy_client, "subset", "collection=does.not.exist")
+
+
+def test_wps_average(dummy_client):
+    _assert_execute_and_download(
+        dummy_client, "average", "collection=does.not.exist;dims=time;dims=latitude;pre_checked=true;apply_fixes=false"
+    )
+
+
+def test_wps_average_invalid_dimension(dummy_client):
+    response = dummy_client.get(
+        "/wps",
+        query_string={
+            "service": "WPS",
+            "version": "1.0.0",
+            "request": "Execute",
+            "identifier": "average",
+            "DataInputs": "collection=dummy;dims=invalid_dimension",
+        },
+    )
+    assert response.status_code == 400
+    assert b"InvalidParameterValue" in response.data
+
+
+def test_wps_orchestrate(dummy_client):
+    workflow = json.dumps({"steps": [{"operator": "subset", "collection": "missing.collection"}, {"operator": "average", "dims": ["time"]}]})
+    _assert_execute_and_download(dummy_client, "orchestrate", f"workflow={workflow}@mimeType=application/json")
 
 
 def test_orchestrate_post(dummy_client):
