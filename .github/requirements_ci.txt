@@ -16,9 +16,9 @@ bracex==3.2.4 \
     --hash=sha256:82e9e738b63fca213c33211d30b0b1ca330896a1091736e78da2c1bcda93ab30 \
     --hash=sha256:c1e67eb59f81445dee15b2c588b7c81352b697cfbd6c4931a2943ea6b71eb5ea
     # via wcmatch
-bump-my-version==1.6.0 \
-    --hash=sha256:ba2c81ed0c17bf0a95e24f9676b8ffaf3b24d29fcb978f06b4ef0f57ee9f39ad \
-    --hash=sha256:e01a80fcbe265d3d3d4e6060e21bf5bb9c5521986e6582a122a0e5dfd48f74ee
+bump-my-version==1.8.4 \
+    --hash=sha256:bacfff9df9304873485843f17d16ca9810ec16fe753489b4862fe46616caba91 \
+    --hash=sha256:c9f4a87e467eda354d1793fecbdc642872b1b68687b00b62054ce6be74751a68
     # via -r requirements_ci.in
 certifi==2026.11.20 \
     --hash=sha256:7422df25243767b9877031a2248cb14d09ddac9beee846f4cef3d5c9191d488f \
