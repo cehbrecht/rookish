@@ -2,6 +2,7 @@
 
 import os
 import logging
+import json
 from pathlib import Path
 
 from pywps.app.Service import Service
@@ -33,7 +34,12 @@ def create_app(cfgfiles: list[str] | None = None) -> Service | Cuckoo:
         config_files.append(os.environ["PYWPS_CFG"])
     service = Service(processes=processes, cfgfiles=config_files)
     if configuration.CONFIG.getboolean("cuckoo", "enabled", fallback=False):
-        return Cuckoo(service, logger=logging.getLogger("PYWPS.cuckoo"))
+        return Cuckoo(
+            service,
+            logger=logging.getLogger("PYWPS.cuckoo"),
+            routes=json.loads(configuration.CONFIG.get("cuckoo", "routes", raw=True, fallback="{}")),
+            timeout=configuration.CONFIG.getfloat("cuckoo", "timeout", fallback=30),
+        )
     return service
 
 

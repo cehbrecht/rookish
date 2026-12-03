@@ -76,13 +76,12 @@ Example requests::
 Follow the ``output`` reference in the Execute response, then the NetCDF URL
 inside that Metalink document. Each execution has its own output location.
 
-Cuckoo request inspection
--------------------------
+Cuckoo inspection and static routing
+-----------------------------------
 
 Cuckoo is a transparent WSGI broker middleware, enabled by default for the demo.
 Run ``rookish start`` to use it. To disable it, add this section to a PyWPS
-configuration file (for example,
-``cuckoo.cfg``)::
+configuration file (for example, ``cuckoo.cfg``)::
 
     [cuckoo]
     enabled = false
@@ -99,18 +98,102 @@ Cuckoo logs the HTTP method, WPS request type, and process identifier at INFO
 level through ``PYWPS.cuckoo``, using the existing PyWPS logging configuration.
 For example: ``WPS request method=GET request='Execute' identifier='subset'``.
 It inspects GET parameters case-insensitively and XML POST bodies, including
-namespace-qualified WPS requests. Only top-level process identifiers are logged;
-input values and full request bodies are not logged.
+namespace-qualified WPS requests. Routing also logs the dataset IDs and chosen
+endpoint. Full request bodies and other input values are not logged.
 
 XML bodies are buffered in memory and replayed byte-for-byte to PyWPS.
-Malformed or unsafe XML is passed through for PyWPS to handle. Requests,
-response status, headers, and streamed response bodies retain their existing
-behavior, including asynchronous execution and the Rooki notebooks.
-This milestone performs no routing, remote forwarding, or dataset discovery.
+Malformed or unsafe XML is passed through for PyWPS to handle. Local requests
+and responses retain their existing behavior, including asynchronous execution
+and the Rooki notebooks.
 
-The standalone ``cuckoo`` module depends only on Python, Werkzeug, and
+The standalone ``cuckoo`` module depends only on Python, requests, Werkzeug, and
 defusedxml. It can wrap any WSGI application with ``Cuckoo(app)``; outside
 Rookish it uses the standard Python logger named ``cuckoo``.
+
+Configure static routes
+~~~~~~~~~~~~~~~~~~~~~~~
+
+Add an exact, case-sensitive dataset-to-endpoint mapping as a JSON object in
+the same configuration file::
+
+    [cuckoo]
+    enabled = true
+    routes = {"remote.tas": "http://localhost:5002/wps", "local.tas": null}
+    timeout = 30
+
+``routes`` defaults to ``{}``: unmapped datasets and ``null`` destinations
+stay local. An endpoint matching the incoming WPS URL also stays local.
+Endpoint URLs must be absolute HTTP(S) URLs without query strings, fragments,
+or credentials. ``timeout`` is a positive number of seconds used for both
+connection and read timeouts.
+
+Only Execute requests for these process interfaces are eligible for routing:
+
+* ``subset`` and ``average``: dataset IDs come from the ``collection`` input.
+* ``orchestrate``: dataset IDs come from the inline JSON ``workflow`` input's
+  top-level ``inputs`` mapping. Each value is a dataset string or list of
+  dataset strings, as emitted by Rooki. For example,
+  ``{"inputs": {"tas": ["remote.tas"]}, "steps": {}, "outputs": {}}``.
+  Step references such as ``inputs/tas`` and ``subset_tas_1/output`` are not
+  dataset IDs. Referenced workflow documents are not fetched for inspection.
+
+All extracted datasets must resolve to one destination. A workflow spanning
+local and remote datasets, or multiple remote endpoints, returns HTTP 400.
+Requests without extractable dataset IDs and unsupported process identifiers
+stay local. GetCapabilities and DescribeProcess always stay local.
+
+Remote requests retain their method, query parameters, and XML body. Cuckoo
+uses ``requests`` and returns the remote HTTP status and response body,
+including the original ExecuteResponse ``statusLocation`` and output URLs.
+Hop-by-hop headers are removed; compressed responses are decoded by requests
+and their length/encoding headers adjusted. Redirects are returned to the
+client without following them.
+
+Forwarded requests carry ``X-Cuckoo-Forwarded: 1``. A receiving Cuckoo may
+execute locally, but returns HTTP 508 if another forwarding hop would be
+needed. This is a loop guard, not authentication. Connection failures return
+HTTP 502 and timeouts return HTTP 504; neither triggers local execution or an
+automatic retry. Broker errors use plain-text bodies. There is no STAC
+discovery, authentication, workflow splitting, or status URL rewriting.
+
+Run two Rookish instances
+~~~~~~~~~~~~~~~~~~~~~~~~
+
+The repository includes ``etc/cuckoo-a.cfg`` (port 5001, forwarding
+``dummy.tas`` to B) and ``etc/cuckoo-b.cfg`` (port 5002, executing locally).
+They use separate work directories, outputs, logs, and databases. From the
+repository root, create the directories::
+
+    mkdir -p /tmp/rookish-a/outputs /tmp/rookish-a/work /tmp/rookish-b/outputs /tmp/rookish-b/work
+
+Activate the Rookish environment in two terminals. Start B in the first::
+
+    PYWPS_CFG=etc/cuckoo-b.cfg rookish start
+
+Start A in the second::
+
+    PYWPS_CFG=etc/cuckoo-a.cfg rookish start
+
+Each command sets ``PYWPS_CFG`` for its own instance, including its initial
+logging configuration. Use foreground mode for both instances. Submit an
+asynchronous request to A::
+
+    curl -G 'http://localhost:5001/wps' \
+      --data-urlencode 'service=WPS' \
+      --data-urlencode 'version=1.0.0' \
+      --data-urlencode 'request=Execute' \
+      --data-urlencode 'identifier=subset' \
+      --data-urlencode 'DataInputs=collection=dummy.tas' \
+      --data-urlencode 'storeExecuteResponse=true' \
+      --data-urlencode 'status=true'
+
+Its ``statusLocation`` points directly to B at port 5002. Poll that URL until
+completion, then follow its output references. Change the collection to
+``local.tas`` to execute on A instead. Both instances expose their own local
+GetCapabilities and DescribeProcess responses. To run the three Rooki demos
+through A, set their ``ROOK_URL`` to ``http://localhost:5001/wps``; their
+``dummy.tas`` inputs then execute on B. In a deployment, use endpoint and
+output URLs that the broker and clients can reach directly.
 
 Documentation
 -------------

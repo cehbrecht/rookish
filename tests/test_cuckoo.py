@@ -104,12 +104,14 @@ def test_factory_configuration(tmp_path, monkeypatch):
 
     monkeypatch.delenv("PYWPS_CFG", raising=False)
     config = tmp_path / "cuckoo.cfg"
-    config.write_text("[cuckoo]\nenabled = true\n")
+    config.write_text('[cuckoo]\nenabled = true\nroutes = {"Remote.Dataset": "http://remote.test/wps"}\ntimeout = 2.5\n')
     assert isinstance(create_app(), Cuckoo)
     app = create_app([str(config)])
     assert isinstance(app, Cuckoo)
     assert isinstance(app.app, Service)
     assert app.logger.name == "PYWPS.cuckoo"
+    assert app.routes == {"Remote.Dataset": "http://remote.test/wps"}
+    assert app.timeout == 2.5
     override = tmp_path / "override.cfg"
     override.write_text("[cuckoo]\nenabled = false\n")
     assert isinstance(create_app([str(config), str(override)]), Service)
