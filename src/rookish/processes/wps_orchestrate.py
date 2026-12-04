@@ -4,11 +4,10 @@ import json
 
 from pywps import FORMATS, ComplexInput, Process
 from pywps.app.exceptions import ProcessError
-from pywps.exceptions import InvalidParameterValue
 
 from rookish.helpers.putils import process_outputs, write_outputs
 
-from rookish.operators import average, subset
+from rookish.operators import OperatorError, average, subset
 from rookish.synthetic import temperature_dataset
 
 
@@ -38,8 +37,8 @@ class Orchestrate(Process):
         dataset = temperature_dataset()
         try:
             dataset = orchestrate(dataset, parameters["workflow"][0])
-        except InvalidParameterValue as error:
-            raise ProcessError(f"{error.locator}: {error.description}") from error
+        except OperatorError as error:
+            raise ProcessError(f"{error.parameter}: {error}") from error
         return write_outputs(dataset, response, workdir=self.workdir, identifier=self.identifier, parameters=parameters)
 
 
@@ -61,18 +60,18 @@ def orchestrate(dataset, workflow):
     try:
         document = json.loads(workflow)
     except (ValueError, TypeError, RecursionError) as error:
-        raise InvalidParameterValue("Expected a JSON workflow object.", "workflow") from error
+        raise OperatorError("Expected a JSON workflow object.", "workflow") from error
     inputs = document.get("inputs") if isinstance(document, dict) else None
     if not isinstance(inputs, dict) or not inputs:
-        raise InvalidParameterValue("Provide one dataset ID in workflow.inputs, for example {'tas': ['dummy.tas']}.", "workflow")
+        raise OperatorError("Provide one dataset ID in workflow.inputs, for example {'tas': ['dummy.tas']}.", "workflow")
     dataset_ids = []
     for value in inputs.values():
         values = value if isinstance(value, list) else [value]
         if not values or any(not isinstance(value, str) or not value.strip() for value in values):
-            raise InvalidParameterValue("Workflow inputs must contain nonempty dataset ID strings.", "workflow")
+            raise OperatorError("Workflow inputs must contain nonempty dataset ID strings.", "workflow")
         dataset_ids.extend(values)
     if len(set(dataset_ids)) != 1:
-        raise InvalidParameterValue("The fixed demo pipeline requires exactly one input dataset ID.", "workflow")
+        raise OperatorError("The fixed demo pipeline requires exactly one input dataset ID.", "workflow")
     selection = {"time": "2000-01-01/2000-01-02", "area": "0,50,10,55"}
     dimensions = ["latitude", "longitude"]
     result = average(subset(dataset, selection), dimensions)

@@ -64,6 +64,23 @@ download URL for the NetCDF file), ``prov`` (minimal PROV-JSON recording the
 process and input parameters), and ``prov_plot`` (a fixed one-pixel PNG
 placeholder). Stored asynchronous execution is supported.
 
+Python modules
+--------------
+
+``rookish.operators`` exposes the xarray ``subset`` and ``average`` functions.
+Invalid inputs raise ``OperatorError`` (a ``ValueError``) with a ``parameter``
+attribute identifying the input. WPS handlers translate these errors into
+client-visible process failures. Empty selections report the supplied dataset's
+coordinate ranges.
+
+``rookish.synthetic.temperature_dataset`` generates the demo source. Importing
+``rookish``, ``rookish.operators``, or ``rookish.synthetic`` does not initialize
+the WPS service. The service entry point is ``rookish.wsgi:application``;
+application factories are available as ``rookish.wsgi.create_app``.
+
+Running locally
+---------------
+
 Run locally using the existing environment::
 
     conda activate rookish

@@ -3,9 +3,8 @@ import json
 import numpy as np
 import pytest
 import xarray as xr
-from pywps.exceptions import InvalidParameterValue
 
-from rookish.operators import average, subset
+from rookish.operators import OperatorError, average, subset
 from rookish.synthetic import temperature_dataset
 from rookish.processes.wps_orchestrate import orchestrate
 
@@ -57,8 +56,38 @@ def test_subset_crosses_antimeridian():
     ],
 )
 def test_invalid_subset(parameters):
-    with pytest.raises(InvalidParameterValue):
+    with pytest.raises(OperatorError) as caught:
         subset(temperature_dataset(), parameters)
+    assert caught.value.parameter == next(iter(parameters))
+
+
+def test_empty_selection_reports_supplied_coordinates():
+    source = xr.Dataset(
+        coords={
+            "time": np.array(["2012-06-01", "2012-06-02"], dtype="datetime64[ns]"),
+            "lat": [51.25, 51.5],
+            "lon": [7.25, 7.5],
+        }
+    )
+    with pytest.raises(OperatorError) as caught:
+        subset(source, {"time": "2011/2011"})
+    assert caught.value.parameter == "time"
+    assert "2012-06-01" in str(caught.value)
+    assert "2012-06-02" in str(caught.value)
+    assert "2000" not in str(caught.value)
+
+    with pytest.raises(OperatorError) as caught:
+        subset(source, {"area": "0,0,1,1"})
+    assert caught.value.parameter == "area"
+    assert "latitude range: 51.25 to 51.5" in str(caught.value)
+    assert "longitude range: 7.25 to 7.5" in str(caught.value)
+    assert "5-degree" not in str(caught.value)
+
+
+def test_empty_source_reports_empty_coordinate():
+    source = xr.Dataset(coords={"time": np.array([], dtype="datetime64[ns]")})
+    with pytest.raises(OperatorError, match="available range: empty"):
+        subset(source, {"time": "2012/2012"})
 
 
 def test_average_values_and_metadata():
@@ -76,7 +105,7 @@ def test_average_values_and_metadata():
 
 @pytest.mark.parametrize("dimension", ["level", "realization"])
 def test_absent_average_dimension(dimension):
-    with pytest.raises(InvalidParameterValue):
+    with pytest.raises(OperatorError):
         average(temperature_dataset(), [dimension])
 
 
@@ -109,5 +138,5 @@ def test_fixed_orchestrate(dataset_id):
     ],
 )
 def test_invalid_orchestrate(workflow):
-    with pytest.raises(InvalidParameterValue):
+    with pytest.raises(OperatorError):
         orchestrate(temperature_dataset(), workflow)

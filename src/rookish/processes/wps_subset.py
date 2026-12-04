@@ -2,11 +2,10 @@
 
 from pywps import LiteralInput, Process
 from pywps.app.exceptions import ProcessError
-from pywps.exceptions import InvalidParameterValue
 
 from rookish.helpers.putils import collection_input, compatibility_inputs, process_outputs, write_outputs
 
-from rookish.operators import subset
+from rookish.operators import OperatorError, subset
 from rookish.synthetic import temperature_dataset
 
 
@@ -38,6 +37,6 @@ class Subset(Process):
         dataset = temperature_dataset()
         try:
             dataset = subset(dataset, {name: values[0] for name, values in parameters.items()})
-        except InvalidParameterValue as error:
-            raise ProcessError(f"{error.locator}: {error.description}") from error
+        except OperatorError as error:
+            raise ProcessError(f"{error.parameter}: {error}") from error
         return write_outputs(dataset, response, workdir=self.workdir, identifier=self.identifier, parameters=parameters)
