@@ -9,6 +9,7 @@ from werkzeug.datastructures import Headers
 from werkzeug.http import remove_hop_by_hop_headers
 from werkzeug.wrappers import Request, Response
 
+from .exceptions import RemoteConnectionError, RemoteTimeoutError
 
 FORWARDED_HEADER = "X-Cuckoo-Forwarded"
 
@@ -41,7 +42,14 @@ def forward_request(request: Request, endpoint: str, body: bytes | None, *, time
     Returns
     -------
     werkzeug.wrappers.Response
-        Remote response, or a 502/504 response on transport failure.
+        Remote response with its HTTP status and body preserved.
+
+    Raises
+    ------
+    RemoteTimeoutError
+        If connecting or reading the remote response times out.
+    RemoteConnectionError
+        If the remote request fails during transport.
     """
     headers = _forward_headers(request.headers)
     headers[FORWARDED_HEADER] = "1"
@@ -60,6 +68,6 @@ def forward_request(request: Request, endpoint: str, body: bytes | None, *, time
             isinstance(error, requests.ConnectionError) and error.args and isinstance(error.args[0], ReadTimeoutError)
         ):
             logger.warning("Cuckoo forwarding timed out endpoint=%r", endpoint)
-            return Response("Cuckoo: remote WPS timed out.\n", status=504, mimetype="text/plain")
+            raise RemoteTimeoutError(f"Remote WPS timed out: {endpoint}") from error
         logger.warning("Cuckoo forwarding failed endpoint=%r", endpoint)
-        return Response("Cuckoo: remote WPS connection failed.\n", status=502, mimetype="text/plain")
+        raise RemoteConnectionError(f"Remote WPS transport failed: {endpoint}") from error

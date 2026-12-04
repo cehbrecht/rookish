@@ -5,6 +5,8 @@ import json
 from pathlib import Path
 from typing import Protocol
 
+from .exceptions import CatalogError as CatalogError
+from .exceptions import ConfigurationError
 from .routing import validate_routes
 
 
@@ -14,10 +16,6 @@ class Node:
 
     id: str
     endpoint: str
-
-
-class CatalogError(Exception):
-    """A catalog query could not be completed."""
 
 
 class Catalog(Protocol):
@@ -56,28 +54,36 @@ class LocalCatalog:
     path : str or pathlib.Path
         JSON file containing ``nodes`` and ``datasets`` entries. Repeated
         dataset IDs on different nodes represent replicas.
+
+    Raises
+    ------
+    ConfigurationError
+        If the file cannot be read or its inventory is invalid.
     """
 
     def __init__(self, path: str | Path) -> None:
-        with Path(path).open(encoding="utf-8") as stream:
-            catalog = json.load(stream)
+        try:
+            with Path(path).open(encoding="utf-8") as stream:
+                catalog = json.load(stream)
+        except (OSError, ValueError) as error:
+            raise ConfigurationError(f"Cannot load Cuckoo catalog: {path}") from error
         if not isinstance(catalog, dict) or not isinstance(catalog.get("nodes"), dict) or not isinstance(catalog.get("datasets"), list):
-            raise ValueError("Cuckoo catalog requires nodes and datasets")
+            raise ConfigurationError("Cuckoo catalog requires nodes and datasets")
         endpoints = validate_routes(catalog["nodes"])
         if any(endpoint is None for endpoint in endpoints.values()):
-            raise ValueError("Cuckoo catalog requires node endpoints")
+            raise ConfigurationError("Cuckoo catalog requires node endpoints")
         self.nodes = {name: Node(name, endpoint) for name, endpoint in endpoints.items() if endpoint is not None}
         self._datasets: dict[str, set[Node]] = {}
         for row in catalog["datasets"]:
             if not isinstance(row, dict) or not isinstance(row.get("ds_id"), str) or not row["ds_id"]:
-                raise ValueError("Cuckoo catalog datasets require nonempty ds_id strings")
+                raise ConfigurationError("Cuckoo catalog datasets require nonempty ds_id strings")
             dataset, node_id = row["ds_id"], row.get("node")
             if not isinstance(node_id, str) or node_id not in self.nodes:
-                raise ValueError(f"Cuckoo catalog dataset {dataset!r} has an unknown node")
+                raise ConfigurationError(f"Cuckoo catalog dataset {dataset!r} has an unknown node")
             owners = self._datasets.setdefault(dataset, set())
             node = self.nodes[node_id]
             if node in owners:
-                raise ValueError(f"Cuckoo catalog has duplicate dataset/node pair {dataset!r}, {node_id!r}")
+                raise ConfigurationError(f"Cuckoo catalog has duplicate dataset/node pair {dataset!r}, {node_id!r}")
             owners.add(node)
 
     def find_nodes(self, dataset_id: str) -> frozenset[Node]:

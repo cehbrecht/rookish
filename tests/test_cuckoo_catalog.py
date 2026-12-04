@@ -79,7 +79,7 @@ def test_catalog_factory(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize(
     "case, status, expected",
-    [("replica", 200, b"local"), ("remote", 200, b"remote"), ("unknown", 404, None), ("failure", 503, None), ("split", 400, None)],
+    [("replica", 200, b"local"), ("remote", 200, b"remote"), ("unknown", 400, None), ("failure", 503, None), ("split", 400, None)],
 )
 def test_catalog_is_queried_per_request(monkeypatch, case, status, expected):
     from werkzeug.wrappers import Response
@@ -116,7 +116,7 @@ def test_catalog_is_queried_per_request(monkeypatch, case, status, expected):
         assert response.status_code == status
         if expected is not None:
             assert response.data == expected
-    assert queries == (["pr"] * 2 if case == "failure" else ["pr", "tas"] * 2)
+    assert queries == (["pr"] * 2 if case in ("failure", "unknown") else ["pr", "tas"] * 2)
     assert len(local_calls) == (2 if case == "replica" else 0)
     assert remote_calls == ([b.endpoint] * 2 if case == "remote" else [])
 

@@ -10,6 +10,7 @@ from pywps import configuration
 
 from cuckoo import Cuckoo
 from cuckoo.catalog import LocalCatalog
+from cuckoo.exceptions import ConfigurationError
 
 from .processes import processes
 
@@ -39,7 +40,7 @@ def create_app(cfgfiles: list[str] | None = None) -> Service | Cuckoo:
         inventory = LocalCatalog(catalog) if catalog else None
         node = configuration.CONFIG.get("cuckoo", "node", fallback="")
         if inventory is not None and node not in inventory.nodes:
-            raise ValueError("Cuckoo local node must be present in the catalog")
+            raise ConfigurationError("Cuckoo local node must be present in the catalog")
         return Cuckoo(
             service,
             logger=logging.getLogger("PYWPS.cuckoo"),

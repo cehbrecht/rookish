@@ -110,13 +110,15 @@ The standalone ``cuckoo`` package depends only on Python, requests, urllib3,
 Werkzeug, and defusedxml. It can wrap any WSGI application with ``Cuckoo(app)``; outside
 Rookish it uses the standard Python logger named ``cuckoo``.
 
-The code in ``src/cuckoo/`` is organized into five small modules:
+The code in ``src/cuckoo/`` is organized into small modules:
 
 * ``middleware.py`` coordinates inspection, local execution, and routing.
 * ``inspection.py`` reads GET/XML request metadata and replays POST bodies.
 * ``routing.py`` extracts dataset IDs and validates the endpoint mapping.
 * ``catalog.py`` defines dataset discovery and a local JSON catalog provider.
 * ``forwarding.py`` handles remote HTTP requests, headers, and transport errors.
+* ``exceptions.py`` defines typed broker failures.
+* ``responses.py`` serializes broker failures as OWS exception reports.
 
 The public import remains ``from cuckoo import Cuckoo``.
 
@@ -164,7 +166,7 @@ unknown local node fail startup.
 
 Cuckoo intersects the node sets for all requested datasets. It prefers the
 local node if available, otherwise selects a common node deterministically
-by node ID. An unknown dataset returns HTTP 404; no common node returns
+by node ID. An unknown dataset returns HTTP 400; no common node returns
 HTTP 400. A provider raising ``CatalogError`` returns HTTP 503. These cases do
 not fall back to local execution. Static ``routes`` remain available as a
 separate mode and cannot be combined with a catalog.
@@ -216,8 +218,26 @@ Forwarded requests carry ``X-Cuckoo-Forwarded: 1``. A receiving Cuckoo may
 execute locally, but returns HTTP 508 if another forwarding hop would be
 needed. This is a loop guard, not authentication. Connection failures return
 HTTP 502 and timeouts return HTTP 504; neither triggers local execution or an
-automatic retry. Broker errors use plain-text bodies. There is no STAC
+automatic retry. Broker errors use OWS 1.1 ``ExceptionReport`` XML (``text/xml``). There is no STAC
 discovery, authentication, workflow splitting, or status URL rewriting.
+
+Expected failures use the exception hierarchy in ``cuckoo.exceptions``:
+``CatalogError``, ``DatasetNotFoundError``, ``NoCommonNodeError``,
+``ConflictingRoutesError``, ``ForwardingLoopError``, ``RemoteConnectionError``
+and ``RemoteTimeoutError`` inherit from ``CuckooError``. Catalog adapters may
+subclass ``CatalogError``. The middleware translates these errors into the
+HTTP responses described above, without exposing exception details to clients.
+Unknown datasets use ``InvalidParameterValue`` (HTTP 400), with ``collection``
+or ``workflow`` as the locator. Routing and infrastructure errors use
+``NoApplicableCode`` without a locator. Reports declare version ``1.1.0`` and
+the ``http://www.opengis.net/ows/1.1`` namespace, as used by WPS 1.0.
+They are standalone rejection reports, produced before a job is accepted;
+accepted downstream jobs retain their original responses and status documents.
+Transport exceptions retain their original cause. Unexpected exceptions and
+errors from the wrapped WPS application propagate normally.
+``ConfigurationError`` also inherits from ``ValueError`` and fails startup for
+invalid configuration or an unreadable/malformed local inventory. The existing
+``from cuckoo.catalog import CatalogError`` import remains supported.
 
 Run two Rookish instances
 ~~~~~~~~~~~~~~~~~~~~~~~~
@@ -308,7 +328,7 @@ it rather than creating independent PyWPS scheduling state within a container.
 Submit the asynchronous request above to ``http://localhost:8080/wps``.
 Use the full B dataset ID above as the collection; ``statusLocation`` points to
 ``http://localhost:8080/outputs/b/...``, including when A or C received the
-request. Unknown collections return HTTP 404 in catalog mode. The
+request. Unknown collections return HTTP 400 in catalog mode. The
 ``X-Rookish-Upstream`` response header identifies the initial Gunicorn backend.
 The notebooks can use ``ROOK_URL=http://localhost:8080/wps``; replace their
 ``dummy.tas`` collections with full catalog IDs before using the Compose demo.

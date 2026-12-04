@@ -188,7 +188,7 @@ def test_response_body_timeout_returns_gateway_timeout(monkeypatch):
     response = Client(Cuckoo(local_app, routes={"remote.tas": REMOTE})).get("/wps?request=Execute&identifier=subset&DataInputs=collection=remote.tas")
 
     assert response.status_code == 504
-    assert response.data == b"Cuckoo: remote WPS timed out.\n"
+    assert b"Cuckoo: remote WPS timed out." in response.data
     assert "X-Local" not in response.headers
     remote.raw.stream.assert_called_once()
     remote.raw.close.assert_called_once()
