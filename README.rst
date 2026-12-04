@@ -409,7 +409,8 @@ Documentation
 -------------
 
 Rooki demo notebooks for ``subset``, ``average``, and ``orchestrate`` are in
-`notebooks <notebooks/README.rst>`_. Each shows a request,
+`notebooks <notebooks/README.rst>`_. Additional demos compare subset responses
+from the three services and show WPS and Cuckoo errors. The process demos show a request,
 result inspection, a NetCDF download, and opening the synthetic result with
 xarray. They use catalog dataset IDs with the Docker Compose demo. Create
 their separate environment and launch JupyterLab from the

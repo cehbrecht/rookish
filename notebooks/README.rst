@@ -47,16 +47,25 @@ Open one of these notebooks in JupyterLab:
 * ``subset.ipynb``: subset a DKRZ dataset by time and area.
 * ``average.ipynb``: average a CEDA dataset over spatial dimensions.
 * ``orchestrate.ipynb``: submit a subset + average workflow for an IPSL dataset.
+* ``subset-services.ipynb``: see the three nginx backends and subset results
+  produced by CEDA, DKRZ, and IPSL through the same public endpoint.
+* ``errors.ipynb``: inspect HTTP status codes and XML error reports for unknown
+  datasets, workflows with no common node, the forwarding-loop guard, and
+  invalid WPS requests. It also lists Cuckoo's catalog and transport errors.
 
-Each uses an exact dataset ID from ``etc/compose/catalog.json``. Cuckoo routes
+The successful requests use exact dataset IDs from ``etc/compose/catalog.json``. Cuckoo routes
 the request to the owning node, regardless of which node receives it first.
 The catalog models data placement; outputs remain synthetic daily temperature
 data for 2000, even though the catalog IDs describe monthly climate data.
 
 Select the Python kernel from ``rookish-notebooks`` and run all cells from
-the top. Each demo displays the response and download URLs, downloads the
-NetCDF file, and opens it with xarray. The final cell closes the dataset.
+the top. The process demos display the response and download URLs, download the
+NetCDF file, and open it with xarray. They close the datasets after inspection.
 Rooki stores downloads in a local temporary directory.
+
+The service comparison and error notebooks require all three Compose backends.
+The error examples use ``requests`` to show the original HTTP response without
+raising client exceptions. They leave the stack running normally.
 
 Each notebook sets ``ROOK_URL`` before importing rooki, defaulting to
 ``http://localhost:8080/wps``. To use another deployment, set ``ROOK_URL`` to
