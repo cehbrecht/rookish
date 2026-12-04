@@ -4,6 +4,7 @@ Run against an already started Compose demo: python scripts/check-compose.py
 """
 
 import json
+from pathlib import Path
 import sys
 import time
 from urllib.parse import urlencode
@@ -133,13 +134,16 @@ def main():
     local = [execute(base, "local.tas") for _ in range(3)]
     if len({upstream for upstream, _ in local}) != 3 or {owner for _, owner in local} != {"a", "b", "c"}:
         raise RuntimeError(f"Expected round robin over A, B and C: {local}")
-    routed = [execute(base, "dummy.tas") for _ in range(3)]
-    if len({upstream for upstream, _ in routed}) != 3 or {owner for _, owner in routed} != {"b"}:
-        raise RuntimeError(f"Expected all dummy.tas requests to execute on B: {routed}")
+    catalog = json.loads((Path(__file__).resolve().parents[1] / "etc/compose/catalog.json").read_text())
+    for row in catalog["datasets"]:
+        routed = [execute(base, row["ds_id"]) for _ in range(3)]
+        if len({upstream for upstream, _ in routed}) != 3 or {owner for _, owner in routed} != {row["node"]}:
+            raise RuntimeError(f"Expected {row['ds_id']} to execute on {row['node']}: {routed}")
     for identifier in ("average", "orchestrate"):
-        _, owner = execute(base, "dummy.tas", identifier)
-        if owner != "b":
-            raise RuntimeError(f"Expected {identifier} to execute on B")
+        for row in catalog["datasets"]:
+            _, owner = execute(base, row["ds_id"], identifier)
+            if owner != row["node"]:
+                raise RuntimeError(f"Expected {identifier} to execute on {row['node']}")
     print("Compose demo checks passed.")
 
 

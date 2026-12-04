@@ -9,6 +9,8 @@ from pywps.app.Service import Service
 from pywps import configuration
 
 from cuckoo import Cuckoo
+from cuckoo.catalog import load_catalog
+from cuckoo.routing import validate_routes
 
 from .processes import processes
 
@@ -34,10 +36,13 @@ def create_app(cfgfiles: list[str] | None = None) -> Service | Cuckoo:
         config_files.append(os.environ["PYWPS_CFG"])
     service = Service(processes=processes, cfgfiles=config_files)
     if configuration.CONFIG.getboolean("cuckoo", "enabled", fallback=False):
+        catalog = configuration.CONFIG.get("cuckoo", "catalog", fallback="").strip()
+        routes = load_catalog(catalog, configuration.CONFIG.get("cuckoo", "node", fallback="")) if catalog else {}
+        routes.update(validate_routes(json.loads(configuration.CONFIG.get("cuckoo", "routes", raw=True, fallback="{}"))))
         return Cuckoo(
             service,
             logger=logging.getLogger("PYWPS.cuckoo"),
-            routes=json.loads(configuration.CONFIG.get("cuckoo", "routes", raw=True, fallback="{}")),
+            routes=routes,
             timeout=configuration.CONFIG.getfloat("cuckoo", "timeout", fallback=30),
         )
     return service

@@ -110,11 +110,12 @@ The standalone ``cuckoo`` package depends only on Python, requests, urllib3,
 Werkzeug, and defusedxml. It can wrap any WSGI application with ``Cuckoo(app)``; outside
 Rookish it uses the standard Python logger named ``cuckoo``.
 
-The code in ``src/cuckoo/`` is organized into four small modules:
+The code in ``src/cuckoo/`` is organized into five small modules:
 
 * ``middleware.py`` coordinates inspection, local execution, and routing.
 * ``inspection.py`` reads GET/XML request metadata and replays POST bodies.
 * ``routing.py`` extracts dataset IDs and validates the endpoint mapping.
+* ``catalog.py`` loads a local dataset inventory and resolves node ownership.
 * ``forwarding.py`` handles remote HTTP requests, headers, and transport errors.
 
 The public import remains ``from cuckoo import Cuckoo``.
@@ -135,6 +136,25 @@ stay local. An endpoint matching the incoming WPS URL also stays local.
 Endpoint URLs must be absolute HTTP(S) URLs without query strings, fragments,
 or credentials. ``timeout`` is a positive number of seconds used for both
 connection and read timeouts.
+
+A local JSON catalog can supply routes instead of listing them inline::
+
+    [cuckoo]
+    catalog = /etc/rookish/catalog.json
+    node = a
+    routes = {}
+
+The catalog contains ``nodes`` (node names mapped to WPS URLs) and ``datasets``
+(a list of objects with ``ds_id`` and ``node``). See
+``etc/compose/catalog.json`` for a complete example. Additional dataset metadata
+is retained in the file for inspection. Cuckoo loads and validates the catalog
+at startup; restart workers after editing it. The configured ``node`` identifies
+local ownership explicitly, including behind nginx where the public URL differs
+from the internal node URL. Invalid catalogs fail startup. Inline ``routes``
+override catalog entries, and unknown dataset IDs retain the local fallback.
+Catalog paths are relative to the worker's working directory unless absolute.
+This inventory is a small local routing format, populated from Intake metadata;
+loading it does not require Intake or network access.
 
 Only Execute requests for these process interfaces are eligible for routing:
 
@@ -218,9 +238,24 @@ Compose automatically loads ``ROOKISH_PORT`` and ``ROOKISH_PUBLIC_URL`` from
 
 The public endpoint is ``http://localhost:8080/wps``. nginx distributes WPS
 requests round robin across the three instances. Each runs Gunicorn with one
-worker and Cuckoo enabled. A and C forward ``dummy.tas`` to B over the Docker
-network; B executes it locally. Other collections execute on whichever
-instance nginx selects. Only nginx publishes a host port.
+worker and Cuckoo enabled. All three read the same local catalog, mounted
+read-only, and route exact dataset IDs to their owner over the Docker network.
+Only nginx publishes a host port.
+
+The catalog uses verified dataset IDs from the
+`C3S CMIP6 Intake catalog <https://github.com/cp4cds/c3s_34g_manifests/blob/master/intake/catalogs/c3s.yaml>`_,
+as used by the linked
+`Rooki notebook <https://github.com/roocs/rooki/blob/master/notebooks/demo/demo-intake-catalog.ipynb>`_.
+Each node owns historical monthly (``Amon``) ``tas`` and ``pr`` datasets:
+
+* A: MOHC, UKESM1-0-LL, r1i1p1f2, gn, v20190406.
+* B: MPI-M, MPI-ESM1-2-LR, r1i1p1f1, gn, v20190710.
+* C: IPSL, IPSL-CM6A-LR, r1i1p1f1, gr, v20180803.
+
+For example, B owns
+``c3s-cmip6.CMIP.MPI-M.MPI-ESM1-2-LR.historical.r1i1p1f1.Amon.tas.gn.v20190710``.
+The catalog records its source snapshot URL. These IDs model data placement;
+Rookish still produces synthetic outputs and does not download the climate data.
 
 Gunicorn serves WPS requests. nginx serves status XML and output files from
 one named volume, ``outputs``, shared by all three Rookish instances and
@@ -237,11 +272,13 @@ Keep one Gunicorn worker per instance for this demo; add instances to scale
 it rather than creating independent PyWPS scheduling state within a container.
 
 Submit the asynchronous request above to ``http://localhost:8080/wps``.
-For ``dummy.tas``, ``statusLocation`` always points to
+Use the full B dataset ID above as the collection; ``statusLocation`` points to
 ``http://localhost:8080/outputs/b/...``, including when A or C received the
-request. With ``local.tas``, jobs execute across all three instances. The
+request. Unknown collections such as ``local.tas`` retain local execution,
+so those jobs execute across all three instances. The
 ``X-Rookish-Upstream`` response header identifies the initial Gunicorn backend.
-The notebooks can use ``ROOK_URL=http://localhost:8080/wps``.
+The notebooks can use ``ROOK_URL=http://localhost:8080/wps``; replace their
+``dummy.tas`` collections with full catalog IDs to exercise institute routing.
 
 With a Rookish Python environment activated, verify round robin, forwarding,
 async completion and output downloads (including NetCDF) for all three

@@ -46,6 +46,7 @@ services:
       ROOKISH_INSTANCE: a
     volumes:
       - ./etc/compose/rookish.cfg:/etc/rookish/rookish.cfg:ro
+      - ./etc/compose/catalog.json:/etc/rookish/catalog.json:ro
       - outputs:/srv/outputs
 
   rookish-b:
@@ -54,7 +55,8 @@ services:
       <<: *environment
       ROOKISH_INSTANCE: b
     volumes:
-      - ./etc/compose/local.cfg:/etc/rookish/rookish.cfg:ro
+      - ./etc/compose/rookish.cfg:/etc/rookish/rookish.cfg:ro
+      - ./etc/compose/catalog.json:/etc/rookish/catalog.json:ro
       - outputs:/srv/outputs
 
   rookish-c:
@@ -64,6 +66,7 @@ services:
       ROOKISH_INSTANCE: c
     volumes:
       - ./etc/compose/rookish.cfg:/etc/rookish/rookish.cfg:ro
+      - ./etc/compose/catalog.json:/etc/rookish/catalog.json:ro
       - outputs:/srv/outputs
 
 volumes:
