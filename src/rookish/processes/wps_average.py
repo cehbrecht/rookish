@@ -1,12 +1,16 @@
-"""Dummy implementation of Rook's average process."""
+"""Synthetic implementation of Rook's average process."""
 
-from pywps import LiteralInput
+from pywps import LiteralInput, Process
+from pywps.app.exceptions import ProcessError
 
-from .dummy import DummyProcess, collection_input, compatibility_inputs
+from rookish.helpers.putils import collection_input, compatibility_inputs, operation_delay, process_outputs, write_outputs
+
+from rookish.operators import OperatorError, average
+from rookish.synthetic import temperature_dataset
 
 
-class Average(DummyProcess):
-    """Accept averaging dimensions and return fixed synthetic data."""
+class Average(Process):
+    """Average generated temperature data over requested dimensions with xarray."""
 
     def __init__(self):
         inputs = [
@@ -21,4 +25,23 @@ class Average(DummyProcess):
             ),
             *compatibility_inputs(),
         ]
-        super().__init__("average", "Average by Dimensions (dummy)", inputs)
+        super().__init__(
+            self._handler,
+            identifier="average",
+            title="Average by Dimensions (synthetic)",
+            abstract="Compute unweighted means of generated temperature over requested dimensions.",
+            version="1.0",
+            inputs=inputs,
+            outputs=process_outputs(),
+            store_supported=True,
+            status_supported=True,
+        )
+
+    def _handler(self, request, response):
+        parameters = {name: [item.data for item in values] for name, values in request.inputs.items() if values}
+        dataset = temperature_dataset()
+        try:
+            dataset = average(dataset, parameters["dims"], delay=operation_delay())
+        except OperatorError as error:
+            raise ProcessError(f"{error.parameter}: {error}") from error
+        return write_outputs(dataset, response, workdir=self.workdir, identifier=self.identifier, parameters=parameters)

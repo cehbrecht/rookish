@@ -24,7 +24,7 @@
    cehbrecht/Rookish <https://github.com/cehbrecht/rookish>
 
 Indices and tables
-==================
+------------------
 * :ref:`genindex`
 * :ref:`modindex`
 * :ref:`search`

@@ -3,6 +3,20 @@
 Configuration
 =============
 
+Simulated processing time
+-------------------------
+
+Each successful subset or average operation pauses for one second by default.
+The fixed orchestrate pipeline runs both operations, adding two seconds in total.
+Override the delay in a custom configuration file::
+
+    [rookish]
+    operation_delay = 1
+
+The value is a finite, nonnegative number of seconds. Fractional seconds are
+supported; set it to ``0`` to disable the pause. Direct calls to functions in
+``rookish.operators`` default to no pause and accept a ``delay`` keyword argument.
+
 Asynchronous execution
 ----------------------
 

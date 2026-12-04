@@ -31,19 +31,60 @@ Rookish exposes three Rook-style WPS 1.0.0 processes:
   values (``time``, ``level``, ``latitude``, ``longitude``, ``realization``).
 * ``orchestrate`` accepts a required ``workflow`` JSON document.
 
-``subset`` and ``average`` also accept the compatibility flags
-``pre_checked`` and ``apply_fixes``. All inputs are ignored after WPS input
-validation: collections need not exist, no climate data is opened, and no
-workflow steps, subsetting, or averaging are performed.
+``subset`` and ``average`` use xarray on generated data. Collection IDs need
+not exist and do not select different source data. The compatibility flags
+``pre_checked``, ``apply_fixes``, and ``original_files`` have no effect.
 
-Every execution generates a real NetCDF4 file containing ``tas(time, lat, lon)``
-with shape ``(2, 2, 3)`` and constant temperature 280 K. Coordinates cover
-2000-01-01/2000-01-02, latitudes 50/51, and longitudes 0/1/2. Metadata explicitly
-marks the data as synthetic and records the process identifier.
+The reproducible source contains daily ``tas(time, lat, lon)`` for the leap year
+2000 on a global 5-degree grid: 366 times, 37 latitudes (-90 to 90), and 72
+longitudes (-180 to 175). Temperatures in kelvin vary smoothly by latitude,
+longitude, and season, with opposite seasons in the two hemispheres. Metadata
+marks the data as synthetic; no external climate data is read.
+
+``subset`` applies inclusive ``time=start/end`` and ``area=west,south,east,north``
+selections. Longitudes use -180..180; west greater than east crosses the
+antimeridian. Empty selections and malformed bounds return input errors.
+``level`` and ``time_components`` currently return unsupported-input errors.
+``average`` computes unweighted arithmetic means over the requested dimensions,
+mapping ``latitude``/``longitude`` to ``lat``/``lon``. Reduced dimensions are
+removed; units and mean cell-method metadata are preserved. ``level`` and
+``realization`` return errors because the source has neither dimension.
+
+``orchestrate`` always executes the same xarray pipeline: subset time
+``2000-01-01/2000-01-02`` and area ``0,50,10,55``, then average over latitude
+and longitude. The result is a two-day temperature series. Only the single
+dataset ID in ``workflow.inputs`` varies (for example,
+``{"inputs": {"tas": ["dummy.tas"]}}``); submitted steps and their parameters
+are ignored. Missing or multiple distinct dataset IDs return errors. IDs are
+recorded in output metadata and provenance; all IDs still use the same generated
+source data. Provenance also records the two steps actually executed.
 
 The Rook-style outputs are ``output`` (a Metalink v4 document containing a
-download URL for the NetCDF file), ``prov`` (dummy PROV-JSON), and ``prov_plot``
-(a fixed one-pixel PNG placeholder). Stored asynchronous execution is supported.
+download URL for the NetCDF file), ``prov`` (minimal PROV-JSON recording the
+process and input parameters), and ``prov_plot`` (a fixed one-pixel PNG
+placeholder). Stored asynchronous execution is supported.
+
+Each subset or average operation simulates processing time with a one-second
+pause by default; orchestrate adds two seconds across its two operations.
+Set ``operation_delay`` in the ``[rookish]`` configuration section to adjust
+the seconds per operation, or to ``0`` to disable the pause.
+
+Python modules
+--------------
+
+``rookish.operators`` exposes the xarray ``subset`` and ``average`` functions.
+Invalid inputs raise ``OperatorError`` (a ``ValueError``) with a ``parameter``
+attribute identifying the input. WPS handlers translate these errors into
+client-visible process failures. Empty selections report the supplied dataset's
+coordinate ranges.
+
+``rookish.synthetic.temperature_dataset`` generates the demo source. Importing
+``rookish``, ``rookish.operators``, or ``rookish.synthetic`` does not initialize
+the WPS service. The service entry point is ``rookish.wsgi:application``;
+application factories are available as ``rookish.wsgi.create_app``.
+
+Running locally
+---------------
 
 Run locally using the existing environment::
 
@@ -71,13 +112,13 @@ Example requests::
       --data-urlencode 'version=1.0.0' \
       --data-urlencode 'request=Execute' \
       --data-urlencode 'identifier=orchestrate' \
-      --data-urlencode 'DataInputs=workflow={"steps": []}@mimeType=application/json'
+      --data-urlencode 'DataInputs=workflow={"inputs": {"tas": ["dummy.tas"]}, "steps": []}@mimeType=application/json'
 
 Follow the ``output`` reference in the Execute response, then the NetCDF URL
 inside that Metalink document. Each execution has its own output location.
 
 Cuckoo inspection and static routing
------------------------------------
+------------------------------------
 
 Cuckoo is a transparent WSGI broker middleware, enabled by default for the demo.
 Run ``rookish start`` to use it. To disable it, add this section to a PyWPS
@@ -240,7 +281,7 @@ invalid configuration or an unreadable/malformed local inventory. The existing
 ``from cuckoo.catalog import CatalogError`` import remains supported.
 
 Run two Rookish instances
-~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~
 
 The repository includes ``etc/cuckoo-ceda.cfg`` (port 5001, forwarding
 ``dummy.tas`` to DKRZ) and ``etc/cuckoo-dkrz.cfg`` (port 5002, executing locally).
@@ -279,7 +320,7 @@ through CEDA, set their ``ROOK_URL`` to ``http://localhost:5001/wps``; their
 output URLs that the broker and clients can reach directly.
 
 Run the Cuckoo demo with Docker Compose
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 Start nginx and three Rookish instances (CEDA, DKRZ and IPSL) from the repository root::
 
