@@ -64,6 +64,11 @@ download URL for the NetCDF file), ``prov`` (minimal PROV-JSON recording the
 process and input parameters), and ``prov_plot`` (a fixed one-pixel PNG
 placeholder). Stored asynchronous execution is supported.
 
+Each subset or average operation simulates processing time with a one-second
+pause by default; orchestrate adds two seconds across its two operations.
+Set ``operation_delay`` in the ``[rookish]`` configuration section to adjust
+the seconds per operation, or to ``0`` to disable the pause.
+
 Python modules
 --------------
 

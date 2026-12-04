@@ -3,7 +3,7 @@
 from pywps import LiteralInput, Process
 from pywps.app.exceptions import ProcessError
 
-from rookish.helpers.putils import collection_input, compatibility_inputs, process_outputs, write_outputs
+from rookish.helpers.putils import collection_input, compatibility_inputs, operation_delay, process_outputs, write_outputs
 
 from rookish.operators import OperatorError, average
 from rookish.synthetic import temperature_dataset
@@ -41,7 +41,7 @@ class Average(Process):
         parameters = {name: [item.data for item in values] for name, values in request.inputs.items() if values}
         dataset = temperature_dataset()
         try:
-            dataset = average(dataset, parameters["dims"])
+            dataset = average(dataset, parameters["dims"], delay=operation_delay())
         except OperatorError as error:
             raise ProcessError(f"{error.parameter}: {error}") from error
         return write_outputs(dataset, response, workdir=self.workdir, identifier=self.identifier, parameters=parameters)

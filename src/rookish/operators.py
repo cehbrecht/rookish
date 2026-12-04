@@ -1,5 +1,8 @@
 """Xarray subset and average operators used by the WPS processes."""
 
+from math import isfinite
+from time import sleep
+
 
 class OperatorError(ValueError):
     """Invalid operator input, independent of the WPS interface.
@@ -23,7 +26,14 @@ def _coordinate_extent(coordinate):
     return f"{coordinate.min().values} to {coordinate.max().values}"
 
 
-def subset(dataset, parameters):
+def _pause(delay):
+    if not isfinite(delay) or delay < 0:
+        raise OperatorError("Processing delay must be a finite, nonnegative number of seconds.", "delay")
+    if delay:
+        sleep(delay)
+
+
+def subset(dataset, parameters, *, delay=0):
     """Apply inclusive time and bounding-box selections to a dataset.
 
     Parameters
@@ -32,6 +42,8 @@ def subset(dataset, parameters):
         Source data with time, lat and lon coordinates.
     parameters : dict
         Optional time and west,south,east,north area selections.
+    delay : float, optional
+        Simulated processing time in seconds; defaults to zero.
 
     Returns
     -------
@@ -67,10 +79,11 @@ def subset(dataset, parameters):
         dataset = dataset.sel(lat=slice(south, north)).isel(lon=longitude)
         if not dataset.sizes["lat"] or not dataset.sizes["lon"]:
             raise OperatorError(f"Area selection contains no grid cells (latitude range: {lat_extent}; longitude range: {lon_extent}).", "area")
+    _pause(delay)
     return dataset
 
 
-def average(dataset, dimensions):
+def average(dataset, dimensions, *, delay=0):
     """Compute an unweighted arithmetic mean over requested Rook dimensions.
 
     Parameters
@@ -79,6 +92,8 @@ def average(dataset, dimensions):
         Source temperature data.
     dimensions : list of str
         Rook dimension names; latitude and longitude map to lat and lon.
+    delay : float, optional
+        Simulated processing time in seconds; defaults to zero.
 
     Returns
     -------
@@ -91,4 +106,5 @@ def average(dataset, dimensions):
         raise OperatorError(f"Dimensions absent from dataset: {', '.join(missing)}.", "dims")
     result = dataset.mean(dim=names, keep_attrs=True)
     result.tas.attrs["cell_methods"] = " ".join(f"{name}: mean" for name in names)
+    _pause(delay)
     return result

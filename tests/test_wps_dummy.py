@@ -7,6 +7,7 @@ import numpy as np
 import pytest
 from lxml import etree
 from netCDF4 import Dataset
+from pywps import configuration
 from pywps.tests import WpsClient, WpsTestResponse, assert_response_success
 from werkzeug.middleware.shared_data import SharedDataMiddleware
 
@@ -24,7 +25,7 @@ def dummy_client(tmp_path, request):
     config.write_text(
         f"[server]\noutputpath = {outputpath}\noutputurl = http://localhost/outputs\n"
         f"workdir = {tmp_path}\n[logging]\ndatabase = sqlite:///{tmp_path / 'logs.sqlite'}\n"
-        f"[cuckoo]\nenabled = {request.param}\n",
+        f"[cuckoo]\nenabled = {request.param}\n[rookish]\noperation_delay = 0\n",
         encoding="utf-8",
     )
     service = create_app([str(config)])
@@ -129,6 +130,40 @@ def test_wps_average(dummy_client):
         dummy_client, "average", "collection=does.not.exist;dims=time;dims=latitude;pre_checked=true;apply_fixes=false", shape=(72,)
     )
     np.testing.assert_allclose(result, temperature_dataset().tas.values.mean(axis=(0, 1)), rtol=1e-6)
+
+
+@pytest.mark.parametrize("delay", [0, 0.25, 1])
+@pytest.mark.parametrize(
+    ("identifier", "inputs", "shape", "operations"),
+    [
+        ("subset", "collection=dummy", (366, 37, 72), 1),
+        ("average", "collection=dummy;dims=time", (37, 72), 1),
+        ("orchestrate", 'workflow={"inputs":{"tas":["dummy"]}}@mimeType=application/json', (2,), 2),
+    ],
+)
+def test_configured_operation_delay(dummy_client, monkeypatch, delay, identifier, inputs, shape, operations):
+    pauses = []
+    monkeypatch.setattr("rookish.operators.sleep", pauses.append)
+    monkeypatch.setitem(configuration.CONFIG["rookish"], "operation_delay", str(delay))
+    _assert_execute_and_download(dummy_client, identifier, inputs, shape=shape)
+    assert pauses == ([delay] * operations if delay else [])
+
+
+@pytest.mark.parametrize("delay", ["-1", "nan", "inf", "invalid"])
+def test_invalid_operation_delay(dummy_client, monkeypatch, delay):
+    monkeypatch.setitem(configuration.CONFIG["rookish"], "operation_delay", delay)
+    response = dummy_client.get(
+        "/wps",
+        query_string={
+            "service": "WPS",
+            "version": "1.0.0",
+            "request": "Execute",
+            "identifier": "subset",
+            "DataInputs": "collection=dummy",
+        },
+    )
+    assert b"ProcessFailed" in response.data
+    assert b"delay" in response.data
 
 
 @pytest.mark.parametrize(

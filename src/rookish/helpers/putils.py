@@ -4,8 +4,23 @@ import base64
 import json
 from pathlib import Path
 
-from pywps import FORMATS, ComplexOutput, Format, LiteralInput
+from pywps import FORMATS, ComplexOutput, Format, LiteralInput, configuration
+from pywps.app.exceptions import ProcessError
 from pywps.inout.outputs import MetaFile, MetaLink4  # codespell:ignore inout
+
+
+def operation_delay():
+    """Read the simulated processing time per operator from service configuration.
+
+    Returns
+    -------
+    float
+        Delay in seconds, defaulting to one second per operation.
+    """
+    try:
+        return configuration.CONFIG.getfloat("rookish", "operation_delay", fallback=1)
+    except ValueError as error:
+        raise ProcessError("rookish.operation_delay must be a number of seconds.") from error
 
 
 def collection_input():
