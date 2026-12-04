@@ -6,11 +6,10 @@ from pywps import FORMATS, ComplexInput, Process
 from pywps.app.exceptions import ProcessError
 from pywps.exceptions import InvalidParameterValue
 
+from rookish.helpers.putils import process_outputs, write_outputs
+
 from rookish.operators import average, subset
-
 from rookish.synthetic import temperature_dataset
-
-from .common import process_outputs, write_outputs
 
 
 class Orchestrate(Process):

@@ -4,11 +4,10 @@ from pywps import LiteralInput, Process
 from pywps.app.exceptions import ProcessError
 from pywps.exceptions import InvalidParameterValue
 
+from rookish.helpers.putils import collection_input, compatibility_inputs, process_outputs, write_outputs
+
 from rookish.operators import average
-
 from rookish.synthetic import temperature_dataset
-
-from .common import collection_input, compatibility_inputs, process_outputs, write_outputs
 
 
 class Average(Process):
