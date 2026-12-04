@@ -56,7 +56,7 @@ def test_invalid_catalog(tmp_path, change):
     elif change == "duplicate":
         catalog["datasets"].append(catalog["datasets"][0])
     elif change == "bad-endpoint":
-        catalog["nodes"]["a"] = "file:///tmp/wps"
+        catalog["nodes"]["ceda"] = "file:///tmp/wps"
     elif change == "missing-id":
         del catalog["datasets"][0]["ds_id"]
     else:
@@ -71,12 +71,12 @@ def test_catalog_factory(tmp_path, monkeypatch):
     from rookish.wsgi import create_app
 
     monkeypatch.delenv("PYWPS_CFG", raising=False)
-    monkeypatch.setenv("ROOKISH_INSTANCE", "a")
+    monkeypatch.setenv("ROOKISH_INSTANCE", "ceda")
     config = tmp_path / "cuckoo.cfg"
     config.write_text(f"[cuckoo]\nenabled = true\ncatalog = {CATALOG}\nnode = ${{ROOKISH_INSTANCE}}\nroutes = {{}}\n")
     app = create_app([str(config)])
     assert isinstance(app.catalog, LocalCatalog)
-    assert app.local_node == "a"
+    assert app.local_node == "ceda"
     assert app.routes == {}
 
 
@@ -90,7 +90,7 @@ def test_catalog_is_queried_per_request(monkeypatch, case, status, expected):
     queries = []
     local_calls = []
     remote_calls = []
-    a, b, c = Node("a", "http://a.test/wps"), Node("b", "http://b.test/wps"), Node("c", "http://c.test/wps")
+    ceda, dkrz, ipsl = Node("ceda", "http://ceda.test/wps"), Node("dkrz", "http://dkrz.test/wps"), Node("ipsl", "http://ipsl.test/wps")
 
     class QueryCatalog:
         def find_nodes(self, dataset_id):
@@ -100,8 +100,8 @@ def test_catalog_is_queried_per_request(monkeypatch, case, status, expected):
             if case == "unknown":
                 return frozenset()
             if case == "split":
-                return frozenset([b if dataset_id == "tas" else c])
-            return frozenset([a, b] if case == "replica" else [b, c])
+                return frozenset([dkrz if dataset_id == "tas" else ipsl])
+            return frozenset([ceda, dkrz] if case == "replica" else [dkrz, ipsl])
 
     def local(environ, start):
         local_calls.append(True)
@@ -112,7 +112,7 @@ def test_catalog_is_queried_per_request(monkeypatch, case, status, expected):
         return Response("remote")
 
     monkeypatch.setattr("cuckoo.middleware.forward_request", forward)
-    client = Client(Cuckoo(local, catalog=QueryCatalog(), local_node="a"))
+    client = Client(Cuckoo(local, catalog=QueryCatalog(), local_node="ceda"))
     workflow = json.dumps({"inputs": {"temperature": "tas", "precipitation": "pr"}})
     for _ in range(2):
         response = client.get("/wps", query_string={"request": "Execute", "identifier": "orchestrate", "DataInputs": f"workflow={workflow}"})
@@ -121,17 +121,17 @@ def test_catalog_is_queried_per_request(monkeypatch, case, status, expected):
             assert response.data == expected
     assert queries == (["pr"] * 2 if case in ("failure", "unknown") else ["pr", "tas"] * 2)
     assert len(local_calls) == (2 if case == "replica" else 0)
-    assert remote_calls == ([b.endpoint] * 2 if case == "remote" else [])
+    assert remote_calls == ([dkrz.endpoint] * 2 if case == "remote" else [])
 
 
 def test_local_catalog_replicas(tmp_path):
     catalog = json.loads(CATALOG.read_text())
     row = catalog["datasets"][0]
-    catalog["datasets"].append({**row, "node": "b"})
+    catalog["datasets"].append({**row, "node": "dkrz"})
     path = tmp_path / "catalog.json"
     path.write_text(json.dumps(catalog))
     inventory = LocalCatalog(path)
-    assert {node.id for node in inventory.find_nodes(row["ds_id"])} == {"a", "b"}
+    assert {node.id for node in inventory.find_nodes(row["ds_id"])} == {"ceda", "dkrz"}
     assert inventory.find_nodes("unknown") == frozenset()
     assert inventory.find_nodes(row["ds_id"].upper()) == frozenset()
 
@@ -140,4 +140,4 @@ def test_catalog_requires_identity_and_excludes_static_overrides():
     with pytest.raises(ValueError, match="local node ID"):
         Cuckoo(None, catalog=LocalCatalog(CATALOG))
     with pytest.raises(ValueError, match="not both"):
-        Cuckoo(None, catalog=LocalCatalog(CATALOG), local_node="a", routes={"tas": None})
+        Cuckoo(None, catalog=LocalCatalog(CATALOG), local_node="ceda", routes={"tas": None})

@@ -134,7 +134,7 @@ def main():
     base = (sys.argv[1] if len(sys.argv) > 1 else "http://localhost:5000").rstrip("/")
     upstreams = [fetch(f"{base}/wps?service=WPS&request=GetCapabilities")[1]["X-Rookish-Upstream"] for _ in range(3)]
     if len(set(upstreams)) != 3:
-        raise RuntimeError(f"Expected round robin over A, B and C: {upstreams}")
+        raise RuntimeError(f"Expected round robin over CEDA, DKRZ and IPSL: {upstreams}")
     catalog = json.loads((Path(__file__).resolve().parents[1] / "etc/compose/catalog.json").read_text())
     owners = {}
     for row in catalog["datasets"]:
@@ -142,7 +142,7 @@ def main():
     for dataset, nodes in owners.items():
         routed = [execute(base, dataset) for _ in range(3)]
         # Each replica executes locally; nodes without a copy forward to the
-        # first replica by node ID. A/B replicas therefore produce A, B, A.
+        # first replica by node ID. CEDA/DKRZ replicas therefore produce CEDA, DKRZ, CEDA.
         expected = Counter({node: 1 for node in nodes})
         expected[min(nodes)] += len(catalog["nodes"]) - len(nodes)
         if len({upstream for upstream, _ in routed}) != 3 or Counter(owner for _, owner in routed) != expected:

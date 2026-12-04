@@ -56,7 +56,7 @@ def test_invalid_dataset_report_at_wsgi_boundary(method, identifier, locator):
         def find_nodes(self, dataset_id):
             return frozenset()
 
-    client = Client(Cuckoo(None, catalog=EmptyCatalog(), local_node="a"))
+    client = Client(Cuckoo(None, catalog=EmptyCatalog(), local_node="ceda"))
     value = '{"inputs": {"tas": "unknown"}}' if identifier == "orchestrate" else "unknown"
     if method == "GET":
         response = client.get(

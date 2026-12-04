@@ -152,7 +152,7 @@ The demo uses a local JSON provider::
 
     [cuckoo]
     catalog = /etc/rookish/catalog.json
-    node = a
+    node = ceda
     routes = {}
 
 The catalog contains ``nodes`` (node names mapped to WPS URLs) and ``datasets``
@@ -184,7 +184,7 @@ or discovery service and be passed to ``Cuckoo`` directly::
             # Raise CatalogError if the query cannot be completed.
             ...
 
-    application = Cuckoo(wps_app, catalog=DatasetCatalog(), local_node="a")
+    application = Cuckoo(wps_app, catalog=DatasetCatalog(), local_node="ceda")
 
 Providers must return stable node IDs and validated absolute HTTP(S) endpoints,
 without query strings, fragments or credentials. Availability is distinct from
@@ -242,24 +242,24 @@ invalid configuration or an unreadable/malformed local inventory. The existing
 Run two Rookish instances
 ~~~~~~~~~~~~~~~~~~~~~~~~
 
-The repository includes ``etc/cuckoo-a.cfg`` (port 5001, forwarding
-``dummy.tas`` to B) and ``etc/cuckoo-b.cfg`` (port 5002, executing locally).
+The repository includes ``etc/cuckoo-ceda.cfg`` (port 5001, forwarding
+``dummy.tas`` to DKRZ) and ``etc/cuckoo-dkrz.cfg`` (port 5002, executing locally).
 They use separate work directories, outputs, logs, and databases. From the
 repository root, create the directories::
 
-    mkdir -p /tmp/rookish-a/outputs /tmp/rookish-a/work /tmp/rookish-b/outputs /tmp/rookish-b/work
+    mkdir -p /tmp/rookish-ceda/outputs /tmp/rookish-ceda/work /tmp/rookish-dkrz/outputs /tmp/rookish-dkrz/work
 
-Activate the Rookish environment in two terminals. Start B in the first::
+Activate the Rookish environment in two terminals. Start DKRZ in the first::
 
-    PYWPS_CFG=etc/cuckoo-b.cfg rookish start
+    PYWPS_CFG=etc/cuckoo-dkrz.cfg rookish start
 
-Start A in the second::
+Start CEDA in the second::
 
-    PYWPS_CFG=etc/cuckoo-a.cfg rookish start
+    PYWPS_CFG=etc/cuckoo-ceda.cfg rookish start
 
 Each command sets ``PYWPS_CFG`` for its own instance, including its initial
 logging configuration. Use foreground mode for both instances. Submit an
-asynchronous request to A::
+asynchronous request to CEDA::
 
     curl -G 'http://localhost:5001/wps' \
       --data-urlencode 'service=WPS' \
@@ -270,18 +270,18 @@ asynchronous request to A::
       --data-urlencode 'storeExecuteResponse=true' \
       --data-urlencode 'status=true'
 
-Its ``statusLocation`` points directly to B at port 5002. Poll that URL until
+Its ``statusLocation`` points directly to DKRZ at port 5002. Poll that URL until
 completion, then follow its output references. Change the collection to
-``local.tas`` to execute on A instead. Both instances expose their own local
+``local.tas`` to execute on CEDA instead. Both instances expose their own local
 GetCapabilities and DescribeProcess responses. To run the three Rooki demos
-through A, set their ``ROOK_URL`` to ``http://localhost:5001/wps``; their
-``dummy.tas`` inputs then execute on B. In a deployment, use endpoint and
+through CEDA, set their ``ROOK_URL`` to ``http://localhost:5001/wps``; their
+``dummy.tas`` inputs then execute on DKRZ. In a deployment, use endpoint and
 output URLs that the broker and clients can reach directly.
 
 Run the Cuckoo demo with Docker Compose
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Start nginx and three Rookish instances (A, B and C) from the repository root::
+Start nginx and three Rookish instances (CEDA, DKRZ and IPSL) from the repository root::
 
     cp .env.example .env
     docker compose up --build -d --wait
@@ -302,18 +302,18 @@ as used by the linked
 `Rooki notebook <https://github.com/roocs/rooki/blob/master/notebooks/demo/demo-intake-catalog.ipynb>`_.
 Each node owns historical monthly (``Amon``) ``tas`` and ``pr`` datasets:
 
-* A: MOHC, UKESM1-0-LL, r1i1p1f2, gn, v20190406.
-* B: MPI-M, MPI-ESM1-2-LR, r1i1p1f1, gn, v20190710.
-* C: IPSL, IPSL-CM6A-LR, r1i1p1f1, gr, v20180803.
-* A and B: NCAR, CESM2, r1i1p1f1, gn; ``tas`` v20190308 and ``pr`` v20190401.
+* CEDA: MOHC, UKESM1-0-LL, r1i1p1f2, gn, v20190406.
+* DKRZ: MPI-M, MPI-ESM1-2-LR, r1i1p1f1, gn, v20190710.
+* IPSL: IPSL, IPSL-CM6A-LR, r1i1p1f1, gr, v20180803.
+* CEDA and DKRZ: NCAR, CESM2, r1i1p1f1, gn; ``tas`` v20190308 and ``pr`` v20190401.
 
 The NCAR group demonstrates replicas: the same exact dataset IDs are listed
-on both A and B. Requests arriving at A or B execute locally; requests arriving
-at C forward to A under the current deterministic selection policy. For example,
+on both CEDA and DKRZ. Requests arriving at CEDA or DKRZ execute locally; requests arriving
+at IPSL forward to CEDA under the current deterministic selection policy. For example,
 ``c3s-cmip6.CMIP.NCAR.CESM2.historical.r1i1p1f1.Amon.tas.gn.v20190308``
-is available on A and B.
+is available on CEDA and DKRZ.
 
-For example, B owns
+For example, DKRZ owns
 ``c3s-cmip6.CMIP.MPI-M.MPI-ESM1-2-LR.historical.r1i1p1f1.Amon.tas.gn.v20190710``.
 The catalog records its source snapshot URL. These IDs model data placement;
 Rookish still produces synthetic outputs and does not download the climate data.
@@ -324,8 +324,8 @@ mounted read-only into nginx. Docker manages this shared disk directly. A
 small ``init-storage`` container creates the instance directories once and
 exits before the Rookish instances start; it does not run a storage server.
 Each instance writes to its own
-subdirectory (``/srv/outputs/a``, ``b`` or ``c``) and advertises
-its own prefix: ``/outputs/a``, ``/outputs/b`` or ``/outputs/c``. Status polling
+subdirectory (``/srv/outputs/ceda``, ``dkrz`` or ``ipsl``) and advertises
+its own prefix: ``/outputs/ceda``, ``/outputs/dkrz`` or ``/outputs/ipsl``. Status polling
 and downloads bypass the WPS upstream, so they always reach the correct
 files. No Werkzeug development server or sticky sessions are needed.
 Each instance has its own temporary work directory, log and SQLite database.
@@ -333,8 +333,8 @@ Keep one Gunicorn worker per instance for this demo; add instances to scale
 it rather than creating independent PyWPS scheduling state within a container.
 
 Submit the asynchronous request above to ``http://localhost:8080/wps``.
-Use the full B dataset ID above as the collection; ``statusLocation`` points to
-``http://localhost:8080/outputs/b/...``, including when A or C received the
+Use the full DKRZ dataset ID above as the collection; ``statusLocation`` points to
+``http://localhost:8080/outputs/dkrz/...``, including when CEDA or IPSL received the
 request. Unknown collections return HTTP 400 in catalog mode. The
 ``X-Rookish-Upstream`` response header identifies the initial Gunicorn backend.
 The notebooks can use ``ROOK_URL=http://localhost:8080/wps``; replace their

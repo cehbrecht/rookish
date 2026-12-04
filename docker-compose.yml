@@ -18,7 +18,7 @@ x-environment: &environment
 services:
   init-storage:
     image: busybox:stable
-    command: [ "mkdir", "-p", "/srv/outputs/a", "/srv/outputs/b", "/srv/outputs/c" ]
+    command: [ "mkdir", "-p", "/srv/outputs/ceda", "/srv/outputs/dkrz", "/srv/outputs/ipsl" ]
     volumes:
       - outputs:/srv/outputs
 
@@ -30,40 +30,40 @@ services:
       - ./etc/compose/nginx.conf:/etc/nginx/nginx.conf:ro
       - outputs:/srv/outputs:ro
     depends_on:
-      rookish-a:
+      rookish-ceda:
         condition: service_healthy
-      rookish-b:
+      rookish-dkrz:
         condition: service_healthy
-      rookish-c:
+      rookish-ipsl:
         condition: service_healthy
 
-  rookish-a:
+  rookish-ceda:
     <<: *rookish
-    # Build the shared image once; B and C reuse it.
+    # Build the shared image once; DKRZ and IPSL reuse it.
     build: .
     environment:
       <<: *environment
-      ROOKISH_INSTANCE: a
+      ROOKISH_INSTANCE: ceda
     volumes:
       - ./etc/compose/rookish.cfg:/etc/rookish/rookish.cfg:ro
       - ./etc/compose/catalog.json:/etc/rookish/catalog.json:ro
       - outputs:/srv/outputs
 
-  rookish-b:
+  rookish-dkrz:
     <<: *rookish
     environment:
       <<: *environment
-      ROOKISH_INSTANCE: b
+      ROOKISH_INSTANCE: dkrz
     volumes:
       - ./etc/compose/rookish.cfg:/etc/rookish/rookish.cfg:ro
       - ./etc/compose/catalog.json:/etc/rookish/catalog.json:ro
       - outputs:/srv/outputs
 
-  rookish-c:
+  rookish-ipsl:
     <<: *rookish
     environment:
       <<: *environment
-      ROOKISH_INSTANCE: c
+      ROOKISH_INSTANCE: ipsl
     volumes:
       - ./etc/compose/rookish.cfg:/etc/rookish/rookish.cfg:ro
       - ./etc/compose/catalog.json:/etc/rookish/catalog.json:ro

@@ -45,7 +45,7 @@ def test_catalog_error_subclass_has_safe_response():
         def find_nodes(self, dataset_id):
             raise BackendUnavailableError("database password=secret")
 
-    client = Client(Cuckoo(None, catalog=UnavailableCatalog(), local_node="a"))
+    client = Client(Cuckoo(None, catalog=UnavailableCatalog(), local_node="ceda"))
     response = client.get("/wps?request=Execute&identifier=subset&DataInputs=collection=tas")
     assert response.status_code == 503
     assert b"Cuckoo: catalog unavailable." in response.data
@@ -57,7 +57,7 @@ def test_unexpected_catalog_errors_propagate():
         def find_nodes(self, dataset_id):
             raise RuntimeError("programming error")
 
-    client = Client(Cuckoo(None, catalog=BrokenCatalog(), local_node="a"))
+    client = Client(Cuckoo(None, catalog=BrokenCatalog(), local_node="ceda"))
     with pytest.raises(RuntimeError, match="programming error"):
         client.get("/wps?request=Execute&identifier=subset&DataInputs=collection=tas")
 
