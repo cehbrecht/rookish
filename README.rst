@@ -378,8 +378,8 @@ Use the full DKRZ dataset ID above as the collection; ``statusLocation`` points 
 ``http://localhost:8080/outputs/dkrz/...``, including when CEDA or IPSL received the
 request. Unknown collections return HTTP 400 in catalog mode. The
 ``X-Rookish-Upstream`` response header identifies the initial Gunicorn backend.
-The notebooks can use ``ROOK_URL=http://localhost:8080/wps``; replace their
-``dummy.tas`` collections with full catalog IDs before using the Compose demo.
+The demo notebooks use this endpoint and full catalog IDs by default:
+subset routes to DKRZ, average to CEDA, and orchestrate to IPSL.
 
 With a Rookish Python environment activated, verify round robin, forwarding,
 async completion and output downloads (including NetCDF) for all three
@@ -410,8 +410,9 @@ Documentation
 
 Rooki demo notebooks for ``subset``, ``average``, and ``orchestrate`` are in
 `notebooks <notebooks/README.rst>`_. Each shows a request,
-Metalink inspection, a NetCDF download, and opening the synthetic result with
-xarray. Create their separate environment and launch JupyterLab from the
+result inspection, a NetCDF download, and opening the synthetic result with
+xarray. They use catalog dataset IDs with the Docker Compose demo. Create
+their separate environment and launch JupyterLab from the
 repository root::
 
     cd notebooks
@@ -419,7 +420,7 @@ repository root::
     conda activate rookish-notebooks
     jupyter lab
 
-Keep ``rookish start`` running in the ``rookish`` environment in another terminal.
+Keep the Docker Compose demo running in another terminal.
 See the notebook README for setup and environment update instructions.
 
 Learn more about Rookish in its official documentation at https://rookish.readthedocs.io.

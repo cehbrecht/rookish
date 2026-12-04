@@ -2,8 +2,9 @@
 Examples
 ========
 
-These notebooks use rooki to call each of rookish's three processes, inspect
-the Metalink response, download the NetCDF result, and open it with xarray.
+These notebooks use rooki with the Docker Compose demo and dataset IDs from
+``etc/compose/catalog.json``. They display the response, download the NetCDF
+result, and open it with xarray.
 The orchestrate example builds a subset + average workflow with rooki operators.
 
 Rookish generates temperature data with spatial and seasonal variation, then
