@@ -1,27 +1,10 @@
-=======
-Rookish
-=======
+Technical guide
+===============
 
+Detailed process behavior, Cuckoo configuration, and deployment notes.
 
-+----------------------------+-----------------------------------------------------+
-| Versions                   | |pypi| |conda| |versions|                           |
-+----------------------------+-----------------------------------------------------+
-| Documentation and Support  | |docs| |gitter|                                     |
-+----------------------------+-----------------------------------------------------+
-| Open Source                | |license|                                           |
-+----------------------------+-----------------------------------------------------+
-| Coding Standards           | |ruff| |prek| |pre-commit-ci| |zizmor|              |
-+----------------------------+-----------------------------------------------------+
-| Development Status         | |status| |build|                                    |
-+----------------------------+-----------------------------------------------------+
-
-Rookish (the bird)
-  *Rookish is a bird ...*
-
-A WPS that looks like Rook but for testing only.
-
-Dummy processes
----------------
+Synthetic processes
+-------------------
 
 Rookish exposes three Rook-style WPS 1.0.0 processes:
 
@@ -31,8 +14,8 @@ Rookish exposes three Rook-style WPS 1.0.0 processes:
   values (``time``, ``level``, ``latitude``, ``longitude``, ``realization``).
 * ``orchestrate`` accepts a required ``workflow`` JSON document.
 
-``subset`` and ``average`` use xarray on generated data. Collection IDs need
-not exist and do not select different source data. The compatibility flags
+``subset`` and ``average`` use xarray on generated data. Without catalog routing, collection IDs need not exist. With catalog routing
+enabled, they must exist in the catalog. All IDs use the same synthetic source. The compatibility flags
 ``pre_checked``, ``apply_fixes``, and ``original_files`` have no effect.
 
 The reproducible source contains daily ``tas(time, lat, lon)`` for the leap year
@@ -314,10 +297,10 @@ asynchronous request to CEDA::
 Its ``statusLocation`` points directly to DKRZ at port 5002. Poll that URL until
 completion, then follow its output references. Change the collection to
 ``local.tas`` to execute on CEDA instead. Both instances expose their own local
-GetCapabilities and DescribeProcess responses. To run the three Rooki demos
-through CEDA, set their ``ROOK_URL`` to ``http://localhost:5001/wps``; their
-``dummy.tas`` inputs then execute on DKRZ. In a deployment, use endpoint and
-output URLs that the broker and clients can reach directly.
+GetCapabilities and DescribeProcess responses. These static-route examples use
+``dummy.tas``; the Compose notebooks use the full catalog IDs described below.
+In a deployment, use endpoint and output URLs that the broker and clients can
+reach directly.
 
 Run the Cuckoo demo with Docker Compose
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -404,99 +387,3 @@ outputs. Work directories and SQLite state are temporary, so stop the stack
 after jobs finish. The configuration is in ``etc/compose/``. It uses three
 fixed backends; do not use ``--scale`` without giving additional instances
 their own output prefixes and subdirectories and updating the nginx upstream.
-
-Documentation
--------------
-
-Rooki demo notebooks for ``subset``, ``average``, and ``orchestrate`` are in
-`notebooks <notebooks/README.rst>`_. Additional demos compare subset responses
-from the three services and show WPS and Cuckoo errors. The process demos show a request,
-result inspection, a NetCDF download, and opening the synthetic result with
-xarray. They use catalog dataset IDs with the Docker Compose demo. Create
-their separate environment and launch JupyterLab from the
-repository root::
-
-    cd notebooks
-    conda env create -f environment.yml
-    conda activate rookish-notebooks
-    jupyter lab
-
-Keep the Docker Compose demo running in another terminal.
-See the notebook README for setup and environment update instructions.
-
-Learn more about Rookish in its official documentation at https://rookish.readthedocs.io.
-
-Submit bug reports, questions and feature requests at https://github.com/cehbrecht/rookish/issues
-
-Contributing
-------------
-
-You can find information about contributing in our `Developer Guide`_.
-
-Please use bump-my-version_ to release a new version.
-
-
-License
--------
-
-* Free software: Apache Software License 2.0
-* Documentation: https://rookish.readthedocs.io.
-
-
-Credits
--------
-
-This package was created with Cookiecutter_ and the `bird-house/cookiecutter-birdhouse`_ project template.
-
-.. _Cookiecutter: https://github.com/audreyr/cookiecutter
-.. _`bird-house/cookiecutter-birdhouse`: https://github.com/bird-house/cookiecutter-birdhouse
-.. _`Developer Guide`: https://rookish.readthedocs.io/en/latest/dev_guide.html
-.. _bump-my-version: https://rookish.readthedocs.io/en/latest/dev_guide.html#bump-a-new-version
-
-.. |build| image:: https://github.com/cehbrecht/rookish/actions/workflows/main.yml/badge.svg
-        :target: https://github.com/cehbrecht/rookish/actions/workflows/main.yml
-        :alt: Build Status
-
-.. |conda| image:: https://img.shields.io/conda/vn/conda-forge/rookish.svg
-        :target: https://anaconda.org/conda-forge/rookish
-        :alt: Conda-forge Build Version
-
-.. |docs| image:: https://readthedocs.org/projects/rookish/badge/?version=latest
-        :target: https://rookish.readthedocs.io/en/latest/?version=latest
-        :alt: Documentation Status
-
-.. |gitter| image:: https://badges.gitter.im/bird-house/birdhouse.svg
-        :target: https://gitter.im/bird-house/birdhouse
-        :alt: Bird-house Gitter Chat
-
-.. |license| image:: https://img.shields.io/github/license/cehbrecht/rookish.svg
-        :target: https://github.com/cehbrecht/rookish/blob/main/LICENSE.txt
-        :alt: License
-
-.. |pypi| image:: https://img.shields.io/pypi/v/rookish.svg
-        :target: https://pypi.python.org/pypi/rookish
-        :alt: Python Package Index Build
-
-.. |pre-commit-ci| image:: https://results.pre-commit.ci/badge/github/cehbrecht/rookish/main.svg
-        :target: https://results.pre-commit.ci/latest/github/cehbrecht/rookish/main
-        :alt: pre-commit.ci status
-
-.. |prek| image:: https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/j178/prek/master/docs/assets/badge-v0.json
-        :target: https://github.com/j178/prek
-        :alt: prek
-
-.. |ruff| image:: https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json
-        :target: https://github.com/astral-sh/ruff
-        :alt: Ruff
-
-.. |status| image:: https://www.repostatus.org/badges/latest/wip.svg
-        :alt: Project Status: WIP – Initial development is in progress, but there has not yet been a stable, usable release suitable for the public.
-        :target: https://www.repostatus.org/#wip
-
-.. |versions| image:: https://img.shields.io/pypi/pyversions/rookish.svg
-        :target: https://pypi.python.org/pypi/rookish
-        :alt: Supported Python Versions
-
-.. |zizmor| image:: https://img.shields.io/badge/%F0%9F%8C%88-zizmor-white?labelColor=white
-        :target: https://zizmor.sh/
-        :alt: zizmor

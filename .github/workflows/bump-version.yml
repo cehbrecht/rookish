@@ -16,7 +16,7 @@ on:
       - CONTRIBUTING.rst
       - Dockerfile
       - Makefile
-      - README.rst
+      - README.md
       - docker-compose.yml
       - docs/source/*/*.ipynb
       - docs/source/*.py

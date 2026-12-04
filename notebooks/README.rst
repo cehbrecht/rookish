@@ -14,7 +14,7 @@ adds two seconds across its two operations. Set ``operation_delay`` in the
 ``0`` to disable the pause.
 
 Start the Compose demo
----------------------
+----------------------
 
 From the repository root, start the demo stack::
 

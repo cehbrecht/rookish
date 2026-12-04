@@ -24,4 +24,3 @@ configurable through ``[rookish] operation_delay``.
    orchestrate
    subset-services
    errors
-   example
