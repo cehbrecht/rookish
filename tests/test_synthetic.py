@@ -1,0 +1,76 @@
+import numpy as np
+import pytest
+import xarray as xr
+from pywps.exceptions import InvalidParameterValue
+
+from rookish.processes.synthetic import average, subset, temperature_dataset
+
+
+def test_generated_temperature():
+    dataset = temperature_dataset()
+    xr.testing.assert_identical(dataset, temperature_dataset())
+    assert dict(dataset.sizes) == {"time": 366, "lat": 37, "lon": 72}
+    assert str(dataset.time.values[-1])[:10] == "2000-12-31"
+    assert dataset.tas.attrs["units"] == "K"
+    # Equatorial temperatures are warm, and hemispheres have opposite seasons.
+    assert dataset.tas.sel(time="2000-07-19", lat=0, lon=0).item() == 305
+    assert dataset.tas.sel(time="2000-07-19", lat=90, lon=0).item() == 267
+    assert dataset.tas.sel(time="2000-07-19", lat=-90, lon=0).item() == 243
+    assert dataset.tas.sel(lat=45).std("time").min().item() > 5
+    assert dataset.tas.sel(lat=0).std("lon").min().item() > 2
+    assert dataset.tas.mean(("lat", "lon")).std().item() > 0.5
+
+
+def test_subset_coordinates_and_values():
+    source = temperature_dataset()
+    result = subset(source, {"time": "2000-02-28/2000-03-01", "area": "0,50,10,55"})
+    assert result.tas.shape == (3, 2, 3)
+    np.testing.assert_array_equal(result.lat, [50, 55])
+    np.testing.assert_array_equal(result.lon, [0, 5, 10])
+    np.testing.assert_array_equal(result.tas, source.tas.values[58:61, 28:30, 36:39])
+
+
+def test_subset_crosses_antimeridian():
+    result = subset(temperature_dataset(), {"area": "175,-5,-175,5"})
+    np.testing.assert_array_equal(result.lon, [-180, -175, 175])
+    assert result.sizes["lat"] == 3
+
+
+@pytest.mark.parametrize(
+    "parameters",
+    [
+        {"time": "1999/1999"},
+        {"time": "2000-02-01/2000-01-01"},
+        {"time": "invalid"},
+        {"time": "/2000"},
+        {"area": "0,51,1,52"},
+        {"area": "0,60,10,50"},
+        {"area": "0,0,nan,10"},
+        {"area": "bad"},
+        {"area": "0,0,500,50"},
+        {"level": "1000"},
+        {"time_components": "month:01"},
+    ],
+)
+def test_invalid_subset(parameters):
+    with pytest.raises(InvalidParameterValue):
+        subset(temperature_dataset(), parameters)
+
+
+def test_average_values_and_metadata():
+    source = xr.Dataset(
+        {"tas": (("time", "lat", "lon"), [[[1.0, 3.0], [5.0, 7.0]], [[9.0, 11.0], [13.0, 15.0]]])},
+        coords={"time": [0, 1], "lat": [0, 5], "lon": [0, 5]},
+    )
+    source.tas.attrs["units"] = "K"
+    result = average(source, ["time", "latitude"])
+    assert result.tas.dims == ("lon",)
+    np.testing.assert_array_equal(result.tas, [7, 9])
+    assert result.tas.attrs == {"units": "K", "cell_methods": "time: mean lat: mean"}
+    assert average(source, ["time", "latitude", "longitude"]).tas.item() == 8
+
+
+@pytest.mark.parametrize("dimension", ["level", "realization"])
+def test_absent_average_dimension(dimension):
+    with pytest.raises(InvalidParameterValue):
+        average(temperature_dataset(), [dimension])

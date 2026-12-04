@@ -1,12 +1,15 @@
-"""Shared dummy results for the Rook-compatible process interfaces."""
+"""Shared synthetic results for the Rook-compatible process interfaces."""
 
 import base64
 import json
 from pathlib import Path
 
-from netCDF4 import Dataset
 from pywps import FORMATS, ComplexOutput, Format, LiteralInput, Process
+from pywps.app.exceptions import ProcessError
+from pywps.exceptions import InvalidParameterValue
 from pywps.inout.outputs import MetaFile, MetaLink4  # codespell:ignore inout
+
+from .synthetic import average, subset, temperature_dataset
 
 
 def collection_input():
@@ -17,7 +20,7 @@ def collection_input():
     pywps.LiteralInput
         Required collection input for the dummy process.
     """
-    return LiteralInput("collection", "Collection", data_type="string", abstract="Any dataset identifier; ignored by this dummy service.")
+    return LiteralInput("collection", "Collection", data_type="string", abstract="Any dataset identifier; uses generated synthetic temperature data.")
 
 
 def compatibility_inputs():
@@ -35,7 +38,7 @@ def compatibility_inputs():
 
 
 def write_dummy_netcdf(path, process):
-    """Write a fixed 2 x 2 x 3 temperature dataset marked as synthetic.
+    """Write the generated temperature dataset marked as synthetic.
 
     Parameters
     ----------
@@ -44,31 +47,13 @@ def write_dummy_netcdf(path, process):
     process : str
         Process identifier recorded in the dataset metadata.
     """
-    with Dataset(str(path), "w", format="NETCDF4") as dataset:
-        dataset.Conventions = "CF-1.8"
-        dataset.title = "Rookish dummy data"
-        dataset.source = "Synthetic test data; no input data was read or processed."
-        dataset.rookish_process = process
-        for name, values, units, standard_name in [
-            ("time", [0, 1], "days since 2000-01-01 00:00:00", "time"),
-            ("lat", [50, 51], "degrees_north", "latitude"),
-            ("lon", [0, 1, 2], "degrees_east", "longitude"),
-        ]:
-            dataset.createDimension(name, len(values))
-            coordinate = dataset.createVariable(name, "f8", (name,))
-            coordinate.units = units
-            coordinate.standard_name = standard_name
-            coordinate[:] = values
-        dataset.variables["time"].calendar = "standard"
-        temperature = dataset.createVariable("tas", "f4", ("time", "lat", "lon"))
-        temperature.units = "K"
-        temperature.standard_name = "air_temperature"
-        temperature.long_name = "Dummy near-surface air temperature"
-        temperature[:] = 280.0
+    dataset = temperature_dataset()
+    dataset.attrs["rookish_process"] = process
+    dataset.to_netcdf(path, engine="netcdf4")
 
 
 class DummyProcess(Process):
-    """Expose Rook-style outputs while always generating the same dummy data.
+    """Expose Rook-style outputs for operations on generated synthetic data.
 
     Parameters
     ----------
@@ -85,7 +70,10 @@ class DummyProcess(Process):
             self._handler,
             identifier=identifier,
             title=title,
-            abstract="Dummy process for testing. Inputs are accepted but no climate data or workflow is processed.",
+            abstract=(
+                "Synthetic climate data for testing; subset and average use xarray. "
+                "Collection IDs are not resolved and orchestration remains a placeholder."
+            ),
             version="1.0",
             inputs=inputs,
             outputs=[
@@ -102,10 +90,22 @@ class DummyProcess(Process):
             status_supported=True,
         )
 
-    def _handler(self, _request, response):
+    def _handler(self, request, response):
         workdir = Path(self.workdir)
         result = workdir / f"{self.identifier}-dummy.nc"
-        write_dummy_netcdf(result, self.identifier)
+        dataset = temperature_dataset()
+        parameters = {name: [item.data for item in values] for name, values in request.inputs.items() if values}
+        try:
+            if self.identifier == "subset":
+                dataset = subset(dataset, {name: values[0] for name, values in parameters.items()})
+            elif self.identifier == "average":
+                dataset = average(dataset, parameters["dims"])
+        except InvalidParameterValue as error:
+            # PyWPS preserves ProcessError messages in failed Execute responses.
+            raise ProcessError(f"{error.locator}: {error.description}") from error
+        dataset.attrs["rookish_process"] = self.identifier
+        dataset.attrs["history"] = f"Rookish {self.identifier} on generated synthetic temperature"
+        dataset.to_netcdf(result, engine="netcdf4")
 
         metalink = MetaLink4(f"{self.identifier}-result", "Synthetic NetCDF test data", workdir=self.workdir)
         metafile = MetaFile("Dummy NetCDF file", "Synthetic test data", fmt=FORMATS.NETCDF)
@@ -118,7 +118,13 @@ class DummyProcess(Process):
             json.dumps(
                 {
                     "prefix": {"rookish": "https://rookish.readthedocs.io/"},
-                    "activity": {"rookish:dummy": {"prov:label": f"Dummy {self.identifier}; inputs ignored"}},
+                    "activity": {
+                        "rookish:dummy": {
+                            "prov:label": f"Synthetic {self.identifier}",
+                            "rookish:parameters": parameters,
+                            "rookish:workflow_executed": False,
+                        }
+                    },
                     "entity": {"rookish:result": {"prov:label": result.name}},
                     "wasGeneratedBy": {"_:generation": {"prov:entity": "rookish:result", "prov:activity": "rookish:dummy"}},
                 },

@@ -31,19 +31,32 @@ Rookish exposes three Rook-style WPS 1.0.0 processes:
   values (``time``, ``level``, ``latitude``, ``longitude``, ``realization``).
 * ``orchestrate`` accepts a required ``workflow`` JSON document.
 
-``subset`` and ``average`` also accept the compatibility flags
-``pre_checked`` and ``apply_fixes``. All inputs are ignored after WPS input
-validation: collections need not exist, no climate data is opened, and no
-workflow steps, subsetting, or averaging are performed.
+``subset`` and ``average`` use xarray on generated data. Collection IDs need
+not exist and do not select different source data. The compatibility flags
+``pre_checked``, ``apply_fixes``, and ``original_files`` have no effect.
 
-Every execution generates a real NetCDF4 file containing ``tas(time, lat, lon)``
-with shape ``(2, 2, 3)`` and constant temperature 280 K. Coordinates cover
-2000-01-01/2000-01-02, latitudes 50/51, and longitudes 0/1/2. Metadata explicitly
-marks the data as synthetic and records the process identifier.
+The reproducible source contains daily ``tas(time, lat, lon)`` for the leap year
+2000 on a global 5-degree grid: 366 times, 37 latitudes (-90 to 90), and 72
+longitudes (-180 to 175). Temperatures in kelvin vary smoothly by latitude,
+longitude, and season, with opposite seasons in the two hemispheres. Metadata
+marks the data as synthetic; no external climate data is read.
+
+``subset`` applies inclusive ``time=start/end`` and ``area=west,south,east,north``
+selections. Longitudes use -180..180; west greater than east crosses the
+antimeridian. Empty selections and malformed bounds return input errors.
+``level`` and ``time_components`` currently return unsupported-input errors.
+``average`` computes unweighted arithmetic means over the requested dimensions,
+mapping ``latitude``/``longitude`` to ``lat``/``lon``. Reduced dimensions are
+removed; units and mean cell-method metadata are preserved. ``level`` and
+``realization`` return errors because the source has neither dimension.
+
+``orchestrate`` still accepts but does not execute workflow steps; it returns
+the full synthetic source grid.
 
 The Rook-style outputs are ``output`` (a Metalink v4 document containing a
-download URL for the NetCDF file), ``prov`` (dummy PROV-JSON), and ``prov_plot``
-(a fixed one-pixel PNG placeholder). Stored asynchronous execution is supported.
+download URL for the NetCDF file), ``prov`` (minimal PROV-JSON recording the
+process and input parameters), and ``prov_plot`` (a fixed one-pixel PNG
+placeholder). Stored asynchronous execution is supported.
 
 Run locally using the existing environment::
 

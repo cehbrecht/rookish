@@ -1,4 +1,4 @@
-"""Dummy implementation of Rook's subset process."""
+"""Synthetic implementation of Rook's subset process."""
 
 from pywps import LiteralInput
 
@@ -6,7 +6,7 @@ from .dummy import DummyProcess, collection_input, compatibility_inputs
 
 
 class Subset(DummyProcess):
-    """Accept subset parameters and return fixed synthetic data."""
+    """Subset generated temperature data by time and area with xarray."""
 
     def __init__(self):
         inputs = [collection_input()]
@@ -16,4 +16,4 @@ class Subset(DummyProcess):
         )
         inputs.extend(compatibility_inputs())
         inputs.append(LiteralInput("original_files", "Original Files", data_type="boolean", default="0"))
-        super().__init__("subset", "Subset (dummy)", inputs)
+        super().__init__("subset", "Subset (synthetic)", inputs)

@@ -3,6 +3,7 @@ import time
 from urllib.parse import urlparse
 from xml.etree import ElementTree  # noqa: S405 - parses only locally generated test outputs
 
+import numpy as np
 import pytest
 from lxml import etree
 from netCDF4 import Dataset
@@ -10,6 +11,7 @@ from pywps.tests import WpsClient, WpsTestResponse, assert_response_success
 from werkzeug.middleware.shared_data import SharedDataMiddleware
 
 from rookish.wsgi import create_app
+from rookish.processes.synthetic import temperature_dataset
 
 from .common import get_output
 
@@ -29,7 +31,7 @@ def dummy_client(tmp_path, request):
     return WpsClient(SharedDataMiddleware(service, {"/outputs": str(outputpath)}), WpsTestResponse)
 
 
-def _assert_execute_and_download(dummy_client, identifier, inputs, asynchronous=False):
+def _assert_execute_and_download(dummy_client, identifier, inputs, asynchronous=False, shape=(366, 37, 72)):
     query = {"service": "WPS", "version": "1.0.0", "request": "Execute", "identifier": identifier, "DataInputs": inputs}
     if asynchronous:
         query.update(storeExecuteResponse="true", status="true")
@@ -66,24 +68,30 @@ def _assert_execute_and_download(dummy_client, identifier, inputs, asynchronous=
     with Dataset("dummy.nc", memory=netcdf_response.data) as dataset:
         assert dataset.rookish_process == identifier
         assert "Synthetic" in dataset.source
-        assert dataset.variables["tas"].shape == (2, 2, 3)
-        assert (dataset.variables["tas"][:] == 280.0).all()
+        assert dataset.variables["tas"].shape == shape
+        values = dataset.variables["tas"][:]
+        assert np.isfinite(values).all()
+        assert values.max() > values.min()
+        assert 240 < values.min() < values.max() < 310
         assert dataset.variables["tas"].units == "K"
 
     provenance = dummy_client.get(urlparse(outputs["prov"]).path)
     assert provenance.status_code == 200
-    assert "ignored" in json.loads(provenance.data)["activity"]["rookish:dummy"]["prov:label"]
+    activity = json.loads(provenance.data)["activity"]["rookish:dummy"]
+    assert activity["prov:label"] == f"Synthetic {identifier}"
+    assert "rookish:parameters" in activity
     plot = dummy_client.get(urlparse(outputs["prov_plot"]).path)
     assert plot.status_code == 200
     assert plot.data.startswith(b"\x89PNG\r\n\x1a\n")
+    return values
 
 
 def test_wps_subset(dummy_client):
     _assert_execute_and_download(
         dummy_client,
         "subset",
-        "collection=does.not.exist;time=1900/2100;time_components=month:01,02;area=0,0,1,1;level=1000;"
-        "original_files=true;pre_checked=true;apply_fixes=false",
+        "collection=does.not.exist;time=2000-01-01/2000-01-02;area=0,50,10,55;original_files=true;pre_checked=true;apply_fixes=false",
+        shape=(2, 2, 3),
     )
 
 
@@ -96,7 +104,13 @@ def test_wps_subset(dummy_client):
     ],
 )
 def test_async_execute_and_download(dummy_client, identifier, inputs):
-    _assert_execute_and_download(dummy_client, identifier, inputs, asynchronous=True)
+    _assert_execute_and_download(
+        dummy_client,
+        identifier,
+        inputs,
+        asynchronous=True,
+        shape={"subset": (2, 37, 72), "average": (37, 72), "orchestrate": (366, 37, 72)}[identifier],
+    )
 
 
 def test_wps_subset_collection_only(dummy_client):
@@ -104,9 +118,34 @@ def test_wps_subset_collection_only(dummy_client):
 
 
 def test_wps_average(dummy_client):
-    _assert_execute_and_download(
-        dummy_client, "average", "collection=does.not.exist;dims=time;dims=latitude;pre_checked=true;apply_fixes=false"
+    result = _assert_execute_and_download(
+        dummy_client, "average", "collection=does.not.exist;dims=time;dims=latitude;pre_checked=true;apply_fixes=false", shape=(72,)
     )
+    np.testing.assert_allclose(result, temperature_dataset().tas.values.mean(axis=(0, 1)), rtol=1e-6)
+
+
+@pytest.mark.parametrize(
+    ("identifier", "inputs", "locator"),
+    [
+        ("subset", "collection=dummy;time=1900/1901", "time"),
+        ("subset", "collection=dummy;area=bad", "area"),
+        ("subset", "collection=dummy;level=1000", "level"),
+        ("average", "collection=dummy;dims=level", "dims"),
+    ],
+)
+def test_unsupported_or_empty_selection(dummy_client, identifier, inputs, locator):
+    response = dummy_client.get(
+        "/wps",
+        query_string={
+            "service": "WPS",
+            "version": "1.0.0",
+            "request": "Execute",
+            "identifier": identifier,
+            "DataInputs": inputs,
+        },
+    )
+    assert b"ProcessFailed" in response.data
+    assert f"{locator}: ".encode() in response.data
 
 
 def test_wps_average_invalid_dimension(dummy_client):
@@ -133,14 +172,14 @@ def test_orchestrate_post(dummy_client):
     response = dummy_client.post(
         "/wps",
         content_type="text/xml",
-        data='''<wps:Execute service="WPS" version="1.0.0"
+        data="""<wps:Execute service="WPS" version="1.0.0"
           xmlns:wps="http://www.opengis.net/wps/1.0.0" xmlns:ows="http://www.opengis.net/ows/1.1">
           <ows:Identifier>orchestrate</ows:Identifier>
           <wps:DataInputs><wps:Input><ows:Identifier>workflow</ows:Identifier>
           <wps:Data><wps:ComplexData mimeType="application/json"><![CDATA[
           {"steps": [{"operator": "subset", "collection": "missing.collection"}]}
           ]]></wps:ComplexData></wps:Data></wps:Input></wps:DataInputs>
-        </wps:Execute>''',
+        </wps:Execute>""",
     )
     assert_response_success(response)
 
@@ -152,4 +191,4 @@ def test_required_inputs(dummy_client, identifier, inputs):
         query_string={"service": "WPS", "version": "1.0.0", "request": "Execute", "identifier": identifier, "DataInputs": inputs},
     )
     assert response.status_code == 400
-    assert b'MissingParameterValue' in response.data
+    assert b"MissingParameterValue" in response.data
