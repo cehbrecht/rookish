@@ -305,6 +305,13 @@ Each node owns historical monthly (``Amon``) ``tas`` and ``pr`` datasets:
 * A: MOHC, UKESM1-0-LL, r1i1p1f2, gn, v20190406.
 * B: MPI-M, MPI-ESM1-2-LR, r1i1p1f1, gn, v20190710.
 * C: IPSL, IPSL-CM6A-LR, r1i1p1f1, gr, v20180803.
+* A and B: NCAR, CESM2, r1i1p1f1, gn; ``tas`` v20190308 and ``pr`` v20190401.
+
+The NCAR group demonstrates replicas: the same exact dataset IDs are listed
+on both A and B. Requests arriving at A or B execute locally; requests arriving
+at C forward to A under the current deterministic selection policy. For example,
+``c3s-cmip6.CMIP.NCAR.CESM2.historical.r1i1p1f1.Amon.tas.gn.v20190308``
+is available on A and B.
 
 For example, B owns
 ``c3s-cmip6.CMIP.MPI-M.MPI-ESM1-2-LR.historical.r1i1p1f1.Amon.tas.gn.v20190710``.

@@ -3,6 +3,7 @@
 Run against an already started Compose demo: python scripts/check-compose.py
 """
 
+from collections import Counter
 import json
 from pathlib import Path
 import sys
@@ -135,15 +136,22 @@ def main():
     if len(set(upstreams)) != 3:
         raise RuntimeError(f"Expected round robin over A, B and C: {upstreams}")
     catalog = json.loads((Path(__file__).resolve().parents[1] / "etc/compose/catalog.json").read_text())
+    owners = {}
     for row in catalog["datasets"]:
-        routed = [execute(base, row["ds_id"]) for _ in range(3)]
-        if len({upstream for upstream, _ in routed}) != 3 or {owner for _, owner in routed} != {row["node"]}:
-            raise RuntimeError(f"Expected {row['ds_id']} to execute on {row['node']}: {routed}")
+        owners.setdefault(row["ds_id"], set()).add(row["node"])
+    for dataset, nodes in owners.items():
+        routed = [execute(base, dataset) for _ in range(3)]
+        # Each replica executes locally; nodes without a copy forward to the
+        # first replica by node ID. A/B replicas therefore produce A, B, A.
+        expected = Counter({node: 1 for node in nodes})
+        expected[min(nodes)] += len(catalog["nodes"]) - len(nodes)
+        if len({upstream for upstream, _ in routed}) != 3 or Counter(owner for _, owner in routed) != expected:
+            raise RuntimeError(f"Expected {dataset} execution counts {expected}: {routed}")
     for identifier in ("average", "orchestrate"):
-        for row in catalog["datasets"]:
-            _, owner = execute(base, row["ds_id"], identifier)
-            if owner != row["node"]:
-                raise RuntimeError(f"Expected {identifier} to execute on {row['node']}")
+        for dataset, nodes in owners.items():
+            _, owner = execute(base, dataset, identifier)
+            if owner not in nodes:
+                raise RuntimeError(f"Expected {identifier} to execute on one of {sorted(nodes)}")
     print("Compose demo checks passed.")
 
 

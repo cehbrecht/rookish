@@ -59,6 +59,42 @@
       "table_id": "Amon",
       "variable_id": "pr",
       "node": "c"
+    },
+    {
+      "ds_id": "c3s-cmip6.CMIP.NCAR.CESM2.historical.r1i1p1f1.Amon.tas.gn.v20190308",
+      "institution_id": "NCAR",
+      "source_id": "CESM2",
+      "experiment_id": "historical",
+      "table_id": "Amon",
+      "variable_id": "tas",
+      "node": "a"
+    },
+    {
+      "ds_id": "c3s-cmip6.CMIP.NCAR.CESM2.historical.r1i1p1f1.Amon.tas.gn.v20190308",
+      "institution_id": "NCAR",
+      "source_id": "CESM2",
+      "experiment_id": "historical",
+      "table_id": "Amon",
+      "variable_id": "tas",
+      "node": "b"
+    },
+    {
+      "ds_id": "c3s-cmip6.CMIP.NCAR.CESM2.historical.r1i1p1f1.Amon.pr.gn.v20190401",
+      "institution_id": "NCAR",
+      "source_id": "CESM2",
+      "experiment_id": "historical",
+      "table_id": "Amon",
+      "variable_id": "pr",
+      "node": "a"
+    },
+    {
+      "ds_id": "c3s-cmip6.CMIP.NCAR.CESM2.historical.r1i1p1f1.Amon.pr.gn.v20190401",
+      "institution_id": "NCAR",
+      "source_id": "CESM2",
+      "experiment_id": "historical",
+      "table_id": "Amon",
+      "variable_id": "pr",
+      "node": "b"
     }
   ]
 }

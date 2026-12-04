@@ -27,16 +27,19 @@ def test_catalog_routes_all_institutes(monkeypatch):
         start("200 OK", [])
         return [b"local"]
 
+    owners = {}
+    for row in catalog["datasets"]:
+        owners.setdefault(row["ds_id"], set()).add(row["node"])
     for node in catalog["nodes"]:
         client = Client(Cuckoo(local, catalog=LocalCatalog(CATALOG), local_node=node))
-        for row in catalog["datasets"]:
-            response = client.get("/wps", query_string={"request": "Execute", "identifier": "subset", "DataInputs": f"collection={row['ds_id']}"})
+        for dataset, nodes in owners.items():
+            response = client.get("/wps", query_string={"request": "Execute", "identifier": "subset", "DataInputs": f"collection={dataset}"})
             assert response.status_code == 200
-            if row["node"] == node:
+            if node in nodes:
                 assert response.data == b"local"
             else:
                 assert response.data == b"remote"
-                assert forwarded[-1] == catalog["nodes"][row["node"]]
+                assert forwarded[-1] == catalog["nodes"][min(nodes)]
         # A workflow cannot be forwarded as a unit when it spans institutes.
         workflow = {"inputs": {"tas": [row["ds_id"] for row in catalog["datasets"]]}}
         response = client.get(
