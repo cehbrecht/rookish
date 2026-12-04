@@ -6,8 +6,9 @@ from pywps.exceptions import InvalidParameterValue
 
 from rookish.operators import subset
 
+from rookish.synthetic import temperature_dataset
+
 from .common import collection_input, compatibility_inputs, process_outputs, write_outputs
-from .synthetic import temperature_dataset
 
 
 class Subset(Process):

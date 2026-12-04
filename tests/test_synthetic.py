@@ -6,7 +6,7 @@ import xarray as xr
 from pywps.exceptions import InvalidParameterValue
 
 from rookish.operators import average, subset
-from rookish.processes.synthetic import temperature_dataset
+from rookish.synthetic import temperature_dataset
 from rookish.processes.wps_orchestrate import orchestrate
 
 

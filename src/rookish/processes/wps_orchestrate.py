@@ -8,8 +8,9 @@ from pywps.exceptions import InvalidParameterValue
 
 from rookish.operators import average, subset
 
+from rookish.synthetic import temperature_dataset
+
 from .common import process_outputs, write_outputs
-from .synthetic import temperature_dataset
 
 
 class Orchestrate(Process):

@@ -11,7 +11,7 @@ from pywps.tests import WpsClient, WpsTestResponse, assert_response_success
 from werkzeug.middleware.shared_data import SharedDataMiddleware
 
 from rookish.wsgi import create_app
-from rookish.processes.synthetic import temperature_dataset
+from rookish.synthetic import temperature_dataset
 
 from .common import get_output
 
