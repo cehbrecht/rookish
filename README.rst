@@ -118,7 +118,7 @@ Follow the ``output`` reference in the Execute response, then the NetCDF URL
 inside that Metalink document. Each execution has its own output location.
 
 Cuckoo inspection and static routing
------------------------------------
+------------------------------------
 
 Cuckoo is a transparent WSGI broker middleware, enabled by default for the demo.
 Run ``rookish start`` to use it. To disable it, add this section to a PyWPS
@@ -281,7 +281,7 @@ invalid configuration or an unreadable/malformed local inventory. The existing
 ``from cuckoo.catalog import CatalogError`` import remains supported.
 
 Run two Rookish instances
-~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~
 
 The repository includes ``etc/cuckoo-ceda.cfg`` (port 5001, forwarding
 ``dummy.tas`` to DKRZ) and ``etc/cuckoo-dkrz.cfg`` (port 5002, executing locally).
@@ -320,7 +320,7 @@ through CEDA, set their ``ROOK_URL`` to ``http://localhost:5001/wps``; their
 output URLs that the broker and clients can reach directly.
 
 Run the Cuckoo demo with Docker Compose
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 Start nginx and three Rookish instances (CEDA, DKRZ and IPSL) from the repository root::
 

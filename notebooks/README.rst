@@ -2,8 +2,16 @@ Notebook setup and usage
 ========================
 
 These demos use rooki to call the rookish ``subset``, ``average``, and
-``orchestrate`` processes. Rookish returns fixed synthetic data; it does not
-read collections or perform climate data processing.
+``orchestrate`` processes. Rookish generates reproducible temperature data with
+spatial and seasonal variation. Subset and average use xarray to process that
+data; collection IDs do not resolve external climate files. Orchestrate always
+runs a fixed subset and spatial average, using the submitted input dataset ID
+and ignoring submitted workflow steps.
+
+Each subset or average operation pauses for one second by default. Orchestrate
+adds two seconds across its two operations. Set ``operation_delay`` in the
+``[rookish]`` service configuration to adjust the seconds per operation, or to
+``0`` to disable the pause.
 
 Start the service
 -----------------
