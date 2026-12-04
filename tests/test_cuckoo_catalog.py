@@ -5,7 +5,7 @@ import pytest
 from werkzeug.test import Client
 
 from cuckoo import Cuckoo
-from cuckoo.catalog import load_catalog
+from cuckoo.catalog import CatalogError, LocalCatalog, Node
 
 
 CATALOG = Path(__file__).resolve().parents[1] / "etc/compose/catalog.json"
@@ -28,8 +28,7 @@ def test_catalog_routes_all_institutes(monkeypatch):
         return [b"local"]
 
     for node in catalog["nodes"]:
-        routes = load_catalog(CATALOG, node)
-        client = Client(Cuckoo(local, routes=routes))
+        client = Client(Cuckoo(local, catalog=LocalCatalog(CATALOG), local_node=node))
         for row in catalog["datasets"]:
             response = client.get("/wps", query_string={"request": "Execute", "identifier": "subset", "DataInputs": f"collection={row['ds_id']}"})
             assert response.status_code == 200
@@ -46,13 +45,10 @@ def test_catalog_routes_all_institutes(monkeypatch):
         assert response.status_code == 400
 
 
-@pytest.mark.parametrize("change", ["unknown-local", "unknown-owner", "duplicate", "bad-endpoint", "missing-id", "bad-shape"])
+@pytest.mark.parametrize("change", ["unknown-owner", "duplicate", "bad-endpoint", "missing-id", "bad-shape"])
 def test_invalid_catalog(tmp_path, change):
     catalog = json.loads(CATALOG.read_text())
-    node = "a"
-    if change == "unknown-local":
-        node = "missing"
-    elif change == "unknown-owner":
+    if change == "unknown-owner":
         catalog["datasets"][0]["node"] = "missing"
     elif change == "duplicate":
         catalog["datasets"].append(catalog["datasets"][0])
@@ -65,7 +61,7 @@ def test_invalid_catalog(tmp_path, change):
     path = tmp_path / "catalog.json"
     path.write_text(json.dumps(catalog))
     with pytest.raises(ValueError):
-        load_catalog(path, node)
+        LocalCatalog(path)
 
 
 def test_catalog_factory(tmp_path, monkeypatch):
@@ -74,6 +70,71 @@ def test_catalog_factory(tmp_path, monkeypatch):
     monkeypatch.delenv("PYWPS_CFG", raising=False)
     monkeypatch.setenv("ROOKISH_INSTANCE", "a")
     config = tmp_path / "cuckoo.cfg"
-    config.write_text(f'[cuckoo]\nenabled = true\ncatalog = {CATALOG}\nnode = ${{ROOKISH_INSTANCE}}\nroutes = {{"override": null}}\n')
+    config.write_text(f"[cuckoo]\nenabled = true\ncatalog = {CATALOG}\nnode = ${{ROOKISH_INSTANCE}}\nroutes = {{}}\n")
     app = create_app([str(config)])
-    assert app.routes == {**load_catalog(CATALOG, "a"), "override": None}
+    assert isinstance(app.catalog, LocalCatalog)
+    assert app.local_node == "a"
+    assert app.routes == {}
+
+
+@pytest.mark.parametrize(
+    "case, status, expected",
+    [("replica", 200, b"local"), ("remote", 200, b"remote"), ("unknown", 404, None), ("failure", 503, None), ("split", 400, None)],
+)
+def test_catalog_is_queried_per_request(monkeypatch, case, status, expected):
+    from werkzeug.wrappers import Response
+
+    queries = []
+    local_calls = []
+    remote_calls = []
+    a, b, c = Node("a", "http://a.test/wps"), Node("b", "http://b.test/wps"), Node("c", "http://c.test/wps")
+
+    class QueryCatalog:
+        def find_nodes(self, dataset_id):
+            queries.append(dataset_id)
+            if case == "failure":
+                raise CatalogError("offline")
+            if case == "unknown":
+                return frozenset()
+            if case == "split":
+                return frozenset([b if dataset_id == "tas" else c])
+            return frozenset([a, b] if case == "replica" else [b, c])
+
+    def local(environ, start):
+        local_calls.append(True)
+        return Response("local")(environ, start)
+
+    def forward(request, endpoint, body, **kwargs):
+        remote_calls.append(endpoint)
+        return Response("remote")
+
+    monkeypatch.setattr("cuckoo.middleware.forward_request", forward)
+    client = Client(Cuckoo(local, catalog=QueryCatalog(), local_node="a"))
+    workflow = json.dumps({"inputs": {"temperature": "tas", "precipitation": "pr"}})
+    for _ in range(2):
+        response = client.get("/wps", query_string={"request": "Execute", "identifier": "orchestrate", "DataInputs": f"workflow={workflow}"})
+        assert response.status_code == status
+        if expected is not None:
+            assert response.data == expected
+    assert queries == (["pr"] * 2 if case == "failure" else ["pr", "tas"] * 2)
+    assert len(local_calls) == (2 if case == "replica" else 0)
+    assert remote_calls == ([b.endpoint] * 2 if case == "remote" else [])
+
+
+def test_local_catalog_replicas(tmp_path):
+    catalog = json.loads(CATALOG.read_text())
+    row = catalog["datasets"][0]
+    catalog["datasets"].append({**row, "node": "b"})
+    path = tmp_path / "catalog.json"
+    path.write_text(json.dumps(catalog))
+    inventory = LocalCatalog(path)
+    assert {node.id for node in inventory.find_nodes(row["ds_id"])} == {"a", "b"}
+    assert inventory.find_nodes("unknown") == frozenset()
+    assert inventory.find_nodes(row["ds_id"].upper()) == frozenset()
+
+
+def test_catalog_requires_identity_and_excludes_static_overrides():
+    with pytest.raises(ValueError, match="local node ID"):
+        Cuckoo(None, catalog=LocalCatalog(CATALOG))
+    with pytest.raises(ValueError, match="not both"):
+        Cuckoo(None, catalog=LocalCatalog(CATALOG), local_node="a", routes={"tas": None})

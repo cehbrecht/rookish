@@ -1,4 +1,4 @@
-"""Independent WSGI broker for WPS inspection and static dataset routing."""
+"""Independent WSGI broker for WPS inspection and catalog-based dataset routing."""
 
 from .middleware import Cuckoo
 

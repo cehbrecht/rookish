@@ -131,9 +131,9 @@ def check_outputs(base, document):
 def main():
     """Check all workers and dataset routing through the public endpoint."""
     base = (sys.argv[1] if len(sys.argv) > 1 else "http://localhost:5000").rstrip("/")
-    local = [execute(base, "local.tas") for _ in range(3)]
-    if len({upstream for upstream, _ in local}) != 3 or {owner for _, owner in local} != {"a", "b", "c"}:
-        raise RuntimeError(f"Expected round robin over A, B and C: {local}")
+    upstreams = [fetch(f"{base}/wps?service=WPS&request=GetCapabilities")[1]["X-Rookish-Upstream"] for _ in range(3)]
+    if len(set(upstreams)) != 3:
+        raise RuntimeError(f"Expected round robin over A, B and C: {upstreams}")
     catalog = json.loads((Path(__file__).resolve().parents[1] / "etc/compose/catalog.json").read_text())
     for row in catalog["datasets"]:
         routed = [execute(base, row["ds_id"]) for _ in range(3)]

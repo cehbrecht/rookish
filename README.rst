@@ -115,7 +115,7 @@ The code in ``src/cuckoo/`` is organized into five small modules:
 * ``middleware.py`` coordinates inspection, local execution, and routing.
 * ``inspection.py`` reads GET/XML request metadata and replays POST bodies.
 * ``routing.py`` extracts dataset IDs and validates the endpoint mapping.
-* ``catalog.py`` loads a local dataset inventory and resolves node ownership.
+* ``catalog.py`` defines dataset discovery and a local JSON catalog provider.
 * ``forwarding.py`` handles remote HTTP requests, headers, and transport errors.
 
 The public import remains ``from cuckoo import Cuckoo``.
@@ -137,7 +137,16 @@ Endpoint URLs must be absolute HTTP(S) URLs without query strings, fragments,
 or credentials. ``timeout`` is a positive number of seconds used for both
 connection and read timeouts.
 
-A local JSON catalog can supply routes instead of listing them inline::
+Query a dataset catalog
+~~~~~~~~~~~~~~~~~~~~~~~
+
+Cuckoo accepts a ``Catalog`` query provider. For every eligible Execute request,
+it calls ``find_nodes(dataset_id)`` for each exact dataset ID extracted from
+the inputs. Each result contains all nodes advertising that dataset, expressed
+as ``Node(id, endpoint)`` objects. This allows replicated datasets and keeps
+storage and discovery separate from request forwarding.
+
+The demo uses a local JSON provider::
 
     [cuckoo]
     catalog = /etc/rookish/catalog.json
@@ -145,16 +154,40 @@ A local JSON catalog can supply routes instead of listing them inline::
     routes = {}
 
 The catalog contains ``nodes`` (node names mapped to WPS URLs) and ``datasets``
-(a list of objects with ``ds_id`` and ``node``). See
-``etc/compose/catalog.json`` for a complete example. Additional dataset metadata
-is retained in the file for inspection. Cuckoo loads and validates the catalog
-at startup; restart workers after editing it. The configured ``node`` identifies
-local ownership explicitly, including behind nginx where the public URL differs
-from the internal node URL. Invalid catalogs fail startup. Inline ``routes``
-override catalog entries, and unknown dataset IDs retain the local fallback.
-Catalog paths are relative to the worker's working directory unless absolute.
-This inventory is a small local routing format, populated from Intake metadata;
-loading it does not require Intake or network access.
+(a list of objects with ``ds_id`` and ``node``). Repeating an ID on different
+nodes represents replicas. See ``etc/compose/catalog.json`` for an example.
+The local provider loads a validated snapshot at startup and answers queries
+from it; restart workers after editing the file. Paths are relative to the
+worker's working directory unless absolute. The configured ``node`` identifies
+local ownership explicitly, including behind nginx. Invalid inventories or an
+unknown local node fail startup.
+
+Cuckoo intersects the node sets for all requested datasets. It prefers the
+local node if available, otherwise selects a common node deterministically
+by node ID. An unknown dataset returns HTTP 404; no common node returns
+HTTP 400. A provider raising ``CatalogError`` returns HTTP 503. These cases do
+not fall back to local execution. Static ``routes`` remain available as a
+separate mode and cannot be combined with a catalog.
+
+A production catalog adapter can implement the same contract against a database
+or discovery service and be passed to ``Cuckoo`` directly::
+
+    from cuckoo import Cuckoo
+    from cuckoo.catalog import CatalogError, Node
+
+    class DatasetCatalog:
+        def find_nodes(self, dataset_id: str) -> frozenset[Node]:
+            # Query exact dataset availability in your catalog here.
+            # Return validated node IDs/endpoints, or an empty set if absent.
+            # Raise CatalogError if the query cannot be completed.
+            ...
+
+    application = Cuckoo(wps_app, catalog=DatasetCatalog(), local_node="a")
+
+Providers must return stable node IDs and validated absolute HTTP(S) endpoints,
+without query strings, fragments or credentials. Availability is distinct from
+node health: Cuckoo does not probe nodes or retry jobs on another replica.
+The bundled provider requires neither Intake nor network access.
 
 Only Execute requests for these process interfaces are eligible for routing:
 
@@ -166,8 +199,9 @@ Only Execute requests for these process interfaces are eligible for routing:
   Step references such as ``inputs/tas`` and ``subset_tas_1/output`` are not
   dataset IDs. Referenced workflow documents are not fetched for inspection.
 
-All extracted datasets must resolve to one destination. A workflow spanning
-local and remote datasets, or multiple remote endpoints, returns HTTP 400.
+In static route mode, all extracted datasets must resolve to one destination.
+A workflow spanning local and remote datasets, or multiple remote endpoints,
+returns HTTP 400. In catalog mode, a single node must hold every dataset.
 Requests without extractable dataset IDs and unsupported process identifiers
 stay local. GetCapabilities and DescribeProcess always stay local.
 
@@ -274,11 +308,10 @@ it rather than creating independent PyWPS scheduling state within a container.
 Submit the asynchronous request above to ``http://localhost:8080/wps``.
 Use the full B dataset ID above as the collection; ``statusLocation`` points to
 ``http://localhost:8080/outputs/b/...``, including when A or C received the
-request. Unknown collections such as ``local.tas`` retain local execution,
-so those jobs execute across all three instances. The
+request. Unknown collections return HTTP 404 in catalog mode. The
 ``X-Rookish-Upstream`` response header identifies the initial Gunicorn backend.
 The notebooks can use ``ROOK_URL=http://localhost:8080/wps``; replace their
-``dummy.tas`` collections with full catalog IDs to exercise institute routing.
+``dummy.tas`` collections with full catalog IDs before using the Compose demo.
 
 With a Rookish Python environment activated, verify round robin, forwarding,
 async completion and output downloads (including NetCDF) for all three

@@ -1,46 +1,97 @@
-"""Load a local dataset inventory and resolve its owning WPS nodes."""
+"""Catalog query contract and a local JSON implementation."""
 
+from dataclasses import dataclass
 import json
 from pathlib import Path
+from typing import Protocol
 
 from .routing import validate_routes
 
 
-def load_catalog(path: str | Path, local_node: str) -> dict[str, str | None]:
-    """Read exact dataset routes from a JSON catalog at application startup.
+@dataclass(frozen=True)
+class Node:
+    """Processing node identified by a stable ID and an absolute WPS endpoint."""
+
+    id: str
+    endpoint: str
+
+
+class CatalogError(Exception):
+    """A catalog query could not be completed."""
+
+
+class Catalog(Protocol):
+    """Dataset discovery interface, independent of the catalog's storage."""
+
+    def find_nodes(self, dataset_id: str) -> frozenset[Node]:
+        """Return all nodes holding this exact ID; empty means not found.
+
+        Implementations raise CatalogError when discovery is unavailable.
+        Node IDs and endpoints must be stable across queries, with validated
+        absolute HTTP(S) endpoints. Results describe availability, not health.
+
+        Parameters
+        ----------
+        dataset_id : str
+            Exact, case-sensitive dataset identifier to look up.
+
+        Returns
+        -------
+        frozenset of Node
+            All nodes holding the dataset, or an empty set if none advertise it.
+
+        Raises
+        ------
+        CatalogError
+            If the catalog query cannot be completed.
+        """
+        ...
+
+
+class LocalCatalog:
+    """Query an inventory loaded from a local JSON snapshot.
 
     Parameters
     ----------
     path : str or pathlib.Path
-        Local JSON file with ``nodes`` and ``datasets`` entries.
-    local_node : str
-        Node whose datasets should execute in the wrapped application.
-
-    Returns
-    -------
-    dict
-        Dataset IDs mapped to remote endpoints or None for local ownership.
-
-    Raises
-    ------
-    ValueError
-        If nodes, dataset IDs, endpoints or ownership are invalid.
+        JSON file containing ``nodes`` and ``datasets`` entries. Repeated
+        dataset IDs on different nodes represent replicas.
     """
-    with Path(path).open(encoding="utf-8") as stream:
-        catalog = json.load(stream)
-    if not isinstance(catalog, dict) or not isinstance(catalog.get("nodes"), dict) or not isinstance(catalog.get("datasets"), list):
-        raise ValueError("Cuckoo catalog requires nodes and datasets")
-    nodes = validate_routes(catalog["nodes"])
-    if any(endpoint is None for endpoint in nodes.values()) or local_node not in nodes:
-        raise ValueError("Cuckoo catalog requires node endpoints and a known local node")
-    routes = {}
-    for row in catalog["datasets"]:
-        if not isinstance(row, dict) or not isinstance(row.get("ds_id"), str) or not row["ds_id"]:
-            raise ValueError("Cuckoo catalog datasets require nonempty ds_id strings")
-        dataset, node = row["ds_id"], row.get("node")
-        if not isinstance(node, str) or node not in nodes:
-            raise ValueError(f"Cuckoo catalog dataset {dataset!r} has an unknown node")
-        if dataset in routes:
-            raise ValueError(f"Cuckoo catalog has duplicate dataset {dataset!r}")
-        routes[dataset] = None if node == local_node else nodes[node]
-    return routes
+
+    def __init__(self, path: str | Path) -> None:
+        with Path(path).open(encoding="utf-8") as stream:
+            catalog = json.load(stream)
+        if not isinstance(catalog, dict) or not isinstance(catalog.get("nodes"), dict) or not isinstance(catalog.get("datasets"), list):
+            raise ValueError("Cuckoo catalog requires nodes and datasets")
+        endpoints = validate_routes(catalog["nodes"])
+        if any(endpoint is None for endpoint in endpoints.values()):
+            raise ValueError("Cuckoo catalog requires node endpoints")
+        self.nodes = {name: Node(name, endpoint) for name, endpoint in endpoints.items() if endpoint is not None}
+        self._datasets: dict[str, set[Node]] = {}
+        for row in catalog["datasets"]:
+            if not isinstance(row, dict) or not isinstance(row.get("ds_id"), str) or not row["ds_id"]:
+                raise ValueError("Cuckoo catalog datasets require nonempty ds_id strings")
+            dataset, node_id = row["ds_id"], row.get("node")
+            if not isinstance(node_id, str) or node_id not in self.nodes:
+                raise ValueError(f"Cuckoo catalog dataset {dataset!r} has an unknown node")
+            owners = self._datasets.setdefault(dataset, set())
+            node = self.nodes[node_id]
+            if node in owners:
+                raise ValueError(f"Cuckoo catalog has duplicate dataset/node pair {dataset!r}, {node_id!r}")
+            owners.add(node)
+
+    def find_nodes(self, dataset_id: str) -> frozenset[Node]:
+        """Return nodes advertising an exact, case-sensitive dataset ID.
+
+        Parameters
+        ----------
+        dataset_id : str
+            Exact, case-sensitive dataset identifier to look up.
+
+        Returns
+        -------
+        frozenset of Node
+            Nodes advertising the dataset in the snapshot, or an empty set
+            if the identifier is absent.
+        """
+        return frozenset(self._datasets.get(dataset_id, ()))
