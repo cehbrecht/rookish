@@ -5,7 +5,10 @@ import pytest
 import xarray as xr
 from pywps.exceptions import InvalidParameterValue
 
-from rookish.processes.synthetic import average, orchestrate, subset, temperature_dataset
+from rookish.processes.synthetic import temperature_dataset
+from rookish.processes.wps_average import average
+from rookish.processes.wps_orchestrate import orchestrate
+from rookish.processes.wps_subset import subset
 
 
 def test_generated_temperature():

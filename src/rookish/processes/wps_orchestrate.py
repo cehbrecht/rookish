@@ -1,11 +1,18 @@
 """Fixed synthetic subset and average workflow for Rook clients."""
 
-from pywps import FORMATS, ComplexInput
+import json
 
-from .dummy import DummyProcess
+from pywps import FORMATS, ComplexInput, Process
+from pywps.app.exceptions import ProcessError
+from pywps.exceptions import InvalidParameterValue
+
+from .common import process_outputs, write_outputs
+from .synthetic import temperature_dataset
+from .wps_average import average
+from .wps_subset import subset
 
 
-class Orchestrate(DummyProcess):
+class Orchestrate(Process):
     """Use the workflow input dataset ID and execute the fixed demo pipeline.
 
     Submitted steps are ignored. The pipeline selects 2000-01-01/2000-01-02
@@ -13,8 +20,67 @@ class Orchestrate(DummyProcess):
     """
 
     def __init__(self):
+        inputs = [ComplexInput("workflow", "Workflow", supported_formats=[FORMATS.JSON], min_occurs=1, max_occurs=1)]
         super().__init__(
-            "orchestrate",
-            "Orchestrate (fixed synthetic pipeline)",
-            [ComplexInput("workflow", "Workflow", supported_formats=[FORMATS.JSON], min_occurs=1, max_occurs=1)],
+            self._handler,
+            identifier="orchestrate",
+            title="Orchestrate (fixed synthetic pipeline)",
+            abstract="Run a fixed subset and spatial average using the workflow input dataset ID; submitted steps are ignored.",
+            version="1.0",
+            inputs=inputs,
+            outputs=process_outputs(),
+            store_supported=True,
+            status_supported=True,
         )
+
+    def _handler(self, request, response):
+        parameters = {name: [item.data for item in values] for name, values in request.inputs.items() if values}
+        dataset = temperature_dataset()
+        try:
+            dataset = orchestrate(dataset, parameters["workflow"][0])
+        except InvalidParameterValue as error:
+            raise ProcessError(f"{error.locator}: {error.description}") from error
+        return write_outputs(dataset, response, workdir=self.workdir, identifier=self.identifier, parameters=parameters)
+
+
+def orchestrate(dataset, workflow):
+    """Run the fixed demo pipeline using the workflow's single input dataset ID.
+
+    Parameters
+    ----------
+    dataset : xarray.Dataset
+        Generated source data.
+    workflow : str
+        Rooki workflow JSON; only dataset IDs from inputs are used.
+
+    Returns
+    -------
+    xarray.Dataset
+        Two daily spatial means with the dataset ID and executed steps recorded.
+    """
+    try:
+        document = json.loads(workflow)
+    except (ValueError, TypeError, RecursionError) as error:
+        raise InvalidParameterValue("Expected a JSON workflow object.", "workflow") from error
+    inputs = document.get("inputs") if isinstance(document, dict) else None
+    if not isinstance(inputs, dict) or not inputs:
+        raise InvalidParameterValue("Provide one dataset ID in workflow.inputs, for example {'tas': ['dummy.tas']}.", "workflow")
+    dataset_ids = []
+    for value in inputs.values():
+        values = value if isinstance(value, list) else [value]
+        if not values or any(not isinstance(value, str) or not value.strip() for value in values):
+            raise InvalidParameterValue("Workflow inputs must contain nonempty dataset ID strings.", "workflow")
+        dataset_ids.extend(values)
+    if len(set(dataset_ids)) != 1:
+        raise InvalidParameterValue("The fixed demo pipeline requires exactly one input dataset ID.", "workflow")
+    selection = {"time": "2000-01-01/2000-01-02", "area": "0,50,10,55"}
+    dimensions = ["latitude", "longitude"]
+    result = average(subset(dataset, selection), dimensions)
+    result.attrs["rookish_dataset_id"] = dataset_ids[0]
+    result.attrs["rookish_pipeline"] = json.dumps(
+        [
+            {"operator": "subset", **selection},
+            {"operator": "average", "dims": dimensions},
+        ]
+    )
+    return result
