@@ -76,7 +76,7 @@ jobs:
         run: |
           docker tag ${{ env.IMAGE_NAME }}:test ${{ env.IMAGE_NAME }}:latest
           ROOKISH_PUBLIC_URL=http://nginx docker compose up --no-build -d --wait --wait-timeout 120
-          docker compose exec -T rookish-a python - http://nginx < scripts/check-compose.py
+          docker compose exec -T rookish-ceda python scripts/check-compose.py http://nginx
 
       - name: Show Compose logs and stop containers
         if: always()

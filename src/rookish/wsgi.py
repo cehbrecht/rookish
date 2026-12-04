@@ -9,6 +9,8 @@ from pywps.app.Service import Service
 from pywps import configuration
 
 from cuckoo import Cuckoo
+from cuckoo.catalog import LocalCatalog
+from cuckoo.exceptions import ConfigurationError
 
 from .processes import processes
 
@@ -34,10 +36,17 @@ def create_app(cfgfiles: list[str] | None = None) -> Service | Cuckoo:
         config_files.append(os.environ["PYWPS_CFG"])
     service = Service(processes=processes, cfgfiles=config_files)
     if configuration.CONFIG.getboolean("cuckoo", "enabled", fallback=False):
+        catalog = configuration.CONFIG.get("cuckoo", "catalog", fallback="").strip()
+        inventory = LocalCatalog(catalog) if catalog else None
+        node = configuration.CONFIG.get("cuckoo", "node", fallback="")
+        if inventory is not None and node not in inventory.nodes:
+            raise ConfigurationError("Cuckoo local node must be present in the catalog")
         return Cuckoo(
             service,
             logger=logging.getLogger("PYWPS.cuckoo"),
             routes=json.loads(configuration.CONFIG.get("cuckoo", "routes", raw=True, fallback="{}")),
+            catalog=inventory,
+            local_node=node,
             timeout=configuration.CONFIG.getfloat("cuckoo", "timeout", fallback=30),
         )
     return service

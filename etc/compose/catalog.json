@@ -1,0 +1,100 @@
+{
+  "source": "https://raw.githubusercontent.com/cp4cds/c3s_34g_manifests/master/intake/catalogs/c3s-cmip6/c3s-cmip6_v20260203.csv.gz",
+  "nodes": {
+    "ceda": "http://rookish-ceda:5000/wps",
+    "dkrz": "http://rookish-dkrz:5000/wps",
+    "ipsl": "http://rookish-ipsl:5000/wps"
+  },
+  "datasets": [
+    {
+      "ds_id": "c3s-cmip6.CMIP.MOHC.UKESM1-0-LL.historical.r1i1p1f2.Amon.tas.gn.v20190406",
+      "institution_id": "MOHC",
+      "source_id": "UKESM1-0-LL",
+      "experiment_id": "historical",
+      "table_id": "Amon",
+      "variable_id": "tas",
+      "node": "ceda"
+    },
+    {
+      "ds_id": "c3s-cmip6.CMIP.MOHC.UKESM1-0-LL.historical.r1i1p1f2.Amon.pr.gn.v20190406",
+      "institution_id": "MOHC",
+      "source_id": "UKESM1-0-LL",
+      "experiment_id": "historical",
+      "table_id": "Amon",
+      "variable_id": "pr",
+      "node": "ceda"
+    },
+    {
+      "ds_id": "c3s-cmip6.CMIP.MPI-M.MPI-ESM1-2-LR.historical.r1i1p1f1.Amon.tas.gn.v20190710",
+      "institution_id": "MPI-M",
+      "source_id": "MPI-ESM1-2-LR",
+      "experiment_id": "historical",
+      "table_id": "Amon",
+      "variable_id": "tas",
+      "node": "dkrz"
+    },
+    {
+      "ds_id": "c3s-cmip6.CMIP.MPI-M.MPI-ESM1-2-LR.historical.r1i1p1f1.Amon.pr.gn.v20190710",
+      "institution_id": "MPI-M",
+      "source_id": "MPI-ESM1-2-LR",
+      "experiment_id": "historical",
+      "table_id": "Amon",
+      "variable_id": "pr",
+      "node": "dkrz"
+    },
+    {
+      "ds_id": "c3s-cmip6.CMIP.IPSL.IPSL-CM6A-LR.historical.r1i1p1f1.Amon.tas.gr.v20180803",
+      "institution_id": "IPSL",
+      "source_id": "IPSL-CM6A-LR",
+      "experiment_id": "historical",
+      "table_id": "Amon",
+      "variable_id": "tas",
+      "node": "ipsl"
+    },
+    {
+      "ds_id": "c3s-cmip6.CMIP.IPSL.IPSL-CM6A-LR.historical.r1i1p1f1.Amon.pr.gr.v20180803",
+      "institution_id": "IPSL",
+      "source_id": "IPSL-CM6A-LR",
+      "experiment_id": "historical",
+      "table_id": "Amon",
+      "variable_id": "pr",
+      "node": "ipsl"
+    },
+    {
+      "ds_id": "c3s-cmip6.CMIP.NCAR.CESM2.historical.r1i1p1f1.Amon.tas.gn.v20190308",
+      "institution_id": "NCAR",
+      "source_id": "CESM2",
+      "experiment_id": "historical",
+      "table_id": "Amon",
+      "variable_id": "tas",
+      "node": "ceda"
+    },
+    {
+      "ds_id": "c3s-cmip6.CMIP.NCAR.CESM2.historical.r1i1p1f1.Amon.tas.gn.v20190308",
+      "institution_id": "NCAR",
+      "source_id": "CESM2",
+      "experiment_id": "historical",
+      "table_id": "Amon",
+      "variable_id": "tas",
+      "node": "dkrz"
+    },
+    {
+      "ds_id": "c3s-cmip6.CMIP.NCAR.CESM2.historical.r1i1p1f1.Amon.pr.gn.v20190401",
+      "institution_id": "NCAR",
+      "source_id": "CESM2",
+      "experiment_id": "historical",
+      "table_id": "Amon",
+      "variable_id": "pr",
+      "node": "ceda"
+    },
+    {
+      "ds_id": "c3s-cmip6.CMIP.NCAR.CESM2.historical.r1i1p1f1.Amon.pr.gn.v20190401",
+      "institution_id": "NCAR",
+      "source_id": "CESM2",
+      "experiment_id": "historical",
+      "table_id": "Amon",
+      "variable_id": "pr",
+      "node": "dkrz"
+    }
+  ]
+}

@@ -4,6 +4,8 @@ from collections.abc import Mapping
 import json
 from urllib.parse import urlsplit
 
+from .exceptions import ConfigurationError
+
 
 def extract_datasets(identifier: str | None, inputs: dict[str, list[str]]) -> set[str]:
     """Extract collection IDs or Rooki workflow input dataset IDs.
@@ -54,19 +56,19 @@ def validate_routes(routes: Mapping[str, str | None] | None) -> dict[str, str | 
 
     Raises
     ------
-    ValueError
+    ConfigurationError
         If the mapping, dataset IDs, or endpoint URLs are invalid.
     """
     if routes is not None and not isinstance(routes, Mapping):
-        raise ValueError("Cuckoo routes must be a dataset-to-endpoint mapping")
+        raise ConfigurationError("Cuckoo routes must be a dataset-to-endpoint mapping")
     validated = dict(routes or {})
     for dataset, endpoint in validated.items():
         if not isinstance(dataset, str) or not dataset:
-            raise ValueError("Cuckoo dataset IDs must be nonempty strings")
+            raise ConfigurationError("Cuckoo dataset IDs must be nonempty strings")
         if endpoint is not None:
             if not isinstance(endpoint, str):
-                raise ValueError("Cuckoo endpoints must be HTTP(S) URLs or null")
+                raise ConfigurationError("Cuckoo endpoints must be HTTP(S) URLs or null")
             url = urlsplit(endpoint)
             if url.scheme not in ("http", "https") or not url.hostname or url.query or url.fragment or url.username or url.password:
-                raise ValueError("Cuckoo endpoints must be absolute HTTP(S) URLs without query, fragment or credentials")
+                raise ConfigurationError("Cuckoo endpoints must be absolute HTTP(S) URLs without query, fragment or credentials")
     return validated

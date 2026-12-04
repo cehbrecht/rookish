@@ -3,7 +3,9 @@
 Run against an already started Compose demo: python scripts/check-compose.py
 """
 
+from collections import Counter
 import json
+from pathlib import Path
 import sys
 import time
 from urllib.parse import urlencode
@@ -130,16 +132,26 @@ def check_outputs(base, document):
 def main():
     """Check all workers and dataset routing through the public endpoint."""
     base = (sys.argv[1] if len(sys.argv) > 1 else "http://localhost:5000").rstrip("/")
-    local = [execute(base, "local.tas") for _ in range(3)]
-    if len({upstream for upstream, _ in local}) != 3 or {owner for _, owner in local} != {"a", "b", "c"}:
-        raise RuntimeError(f"Expected round robin over A, B and C: {local}")
-    routed = [execute(base, "dummy.tas") for _ in range(3)]
-    if len({upstream for upstream, _ in routed}) != 3 or {owner for _, owner in routed} != {"b"}:
-        raise RuntimeError(f"Expected all dummy.tas requests to execute on B: {routed}")
+    upstreams = [fetch(f"{base}/wps?service=WPS&request=GetCapabilities")[1]["X-Rookish-Upstream"] for _ in range(3)]
+    if len(set(upstreams)) != 3:
+        raise RuntimeError(f"Expected round robin over CEDA, DKRZ and IPSL: {upstreams}")
+    catalog = json.loads((Path(__file__).resolve().parents[1] / "etc/compose/catalog.json").read_text())
+    owners = {}
+    for row in catalog["datasets"]:
+        owners.setdefault(row["ds_id"], set()).add(row["node"])
+    for dataset, nodes in owners.items():
+        routed = [execute(base, dataset) for _ in range(3)]
+        # Each replica executes locally; nodes without a copy forward to the
+        # first replica by node ID. CEDA/DKRZ replicas therefore produce CEDA, DKRZ, CEDA.
+        expected = Counter({node: 1 for node in nodes})
+        expected[min(nodes)] += len(catalog["nodes"]) - len(nodes)
+        if len({upstream for upstream, _ in routed}) != 3 or Counter(owner for _, owner in routed) != expected:
+            raise RuntimeError(f"Expected {dataset} execution counts {expected}: {routed}")
     for identifier in ("average", "orchestrate"):
-        _, owner = execute(base, "dummy.tas", identifier)
-        if owner != "b":
-            raise RuntimeError(f"Expected {identifier} to execute on B")
+        for dataset, nodes in owners.items():
+            _, owner = execute(base, dataset, identifier)
+            if owner not in nodes:
+                raise RuntimeError(f"Expected {identifier} to execute on one of {sorted(nodes)}")
     print("Compose demo checks passed.")
 
 

@@ -110,12 +110,15 @@ The standalone ``cuckoo`` package depends only on Python, requests, urllib3,
 Werkzeug, and defusedxml. It can wrap any WSGI application with ``Cuckoo(app)``; outside
 Rookish it uses the standard Python logger named ``cuckoo``.
 
-The code in ``src/cuckoo/`` is organized into four small modules:
+The code in ``src/cuckoo/`` is organized into small modules:
 
 * ``middleware.py`` coordinates inspection, local execution, and routing.
 * ``inspection.py`` reads GET/XML request metadata and replays POST bodies.
 * ``routing.py`` extracts dataset IDs and validates the endpoint mapping.
+* ``catalog.py`` defines dataset discovery and a local JSON catalog provider.
 * ``forwarding.py`` handles remote HTTP requests, headers, and transport errors.
+* ``exceptions.py`` defines typed broker failures.
+* ``responses.py`` serializes broker failures as OWS exception reports.
 
 The public import remains ``from cuckoo import Cuckoo``.
 
@@ -136,6 +139,58 @@ Endpoint URLs must be absolute HTTP(S) URLs without query strings, fragments,
 or credentials. ``timeout`` is a positive number of seconds used for both
 connection and read timeouts.
 
+Query a dataset catalog
+~~~~~~~~~~~~~~~~~~~~~~~
+
+Cuckoo accepts a ``Catalog`` query provider. For every eligible Execute request,
+it calls ``find_nodes(dataset_id)`` for each exact dataset ID extracted from
+the inputs. Each result contains all nodes advertising that dataset, expressed
+as ``Node(id, endpoint)`` objects. This allows replicated datasets and keeps
+storage and discovery separate from request forwarding.
+
+The demo uses a local JSON provider::
+
+    [cuckoo]
+    catalog = /etc/rookish/catalog.json
+    node = ceda
+    routes = {}
+
+The catalog contains ``nodes`` (node names mapped to WPS URLs) and ``datasets``
+(a list of objects with ``ds_id`` and ``node``). Repeating an ID on different
+nodes represents replicas. See ``etc/compose/catalog.json`` for an example.
+The local provider loads a validated snapshot at startup and answers queries
+from it; restart workers after editing the file. Paths are relative to the
+worker's working directory unless absolute. The configured ``node`` identifies
+local ownership explicitly, including behind nginx. Invalid inventories or an
+unknown local node fail startup.
+
+Cuckoo intersects the node sets for all requested datasets. It prefers the
+local node if available, otherwise selects a common node deterministically
+by node ID. An unknown dataset returns HTTP 400; no common node returns
+HTTP 400. A provider raising ``CatalogError`` returns HTTP 503. These cases do
+not fall back to local execution. Static ``routes`` remain available as a
+separate mode and cannot be combined with a catalog.
+
+A production catalog adapter can implement the same contract against a database
+or discovery service and be passed to ``Cuckoo`` directly::
+
+    from cuckoo import Cuckoo
+    from cuckoo.catalog import CatalogError, Node
+
+    class DatasetCatalog:
+        def find_nodes(self, dataset_id: str) -> frozenset[Node]:
+            # Query exact dataset availability in your catalog here.
+            # Return validated node IDs/endpoints, or an empty set if absent.
+            # Raise CatalogError if the query cannot be completed.
+            ...
+
+    application = Cuckoo(wps_app, catalog=DatasetCatalog(), local_node="ceda")
+
+Providers must return stable node IDs and validated absolute HTTP(S) endpoints,
+without query strings, fragments or credentials. Availability is distinct from
+node health: Cuckoo does not probe nodes or retry jobs on another replica.
+The bundled provider requires neither Intake nor network access.
+
 Only Execute requests for these process interfaces are eligible for routing:
 
 * ``subset`` and ``average``: dataset IDs come from the ``collection`` input.
@@ -146,8 +201,9 @@ Only Execute requests for these process interfaces are eligible for routing:
   Step references such as ``inputs/tas`` and ``subset_tas_1/output`` are not
   dataset IDs. Referenced workflow documents are not fetched for inspection.
 
-All extracted datasets must resolve to one destination. A workflow spanning
-local and remote datasets, or multiple remote endpoints, returns HTTP 400.
+In static route mode, all extracted datasets must resolve to one destination.
+A workflow spanning local and remote datasets, or multiple remote endpoints,
+returns HTTP 400. In catalog mode, a single node must hold every dataset.
 Requests without extractable dataset IDs and unsupported process identifiers
 stay local. GetCapabilities and DescribeProcess always stay local.
 
@@ -162,30 +218,48 @@ Forwarded requests carry ``X-Cuckoo-Forwarded: 1``. A receiving Cuckoo may
 execute locally, but returns HTTP 508 if another forwarding hop would be
 needed. This is a loop guard, not authentication. Connection failures return
 HTTP 502 and timeouts return HTTP 504; neither triggers local execution or an
-automatic retry. Broker errors use plain-text bodies. There is no STAC
+automatic retry. Broker errors use OWS 1.1 ``ExceptionReport`` XML (``text/xml``). There is no STAC
 discovery, authentication, workflow splitting, or status URL rewriting.
+
+Expected failures use the exception hierarchy in ``cuckoo.exceptions``:
+``CatalogError``, ``DatasetNotFoundError``, ``NoCommonNodeError``,
+``ConflictingRoutesError``, ``ForwardingLoopError``, ``RemoteConnectionError``
+and ``RemoteTimeoutError`` inherit from ``CuckooError``. Catalog adapters may
+subclass ``CatalogError``. The middleware translates these errors into the
+HTTP responses described above, without exposing exception details to clients.
+Unknown datasets use ``InvalidParameterValue`` (HTTP 400), with ``collection``
+or ``workflow`` as the locator. Routing and infrastructure errors use
+``NoApplicableCode`` without a locator. Reports declare version ``1.1.0`` and
+the ``http://www.opengis.net/ows/1.1`` namespace, as used by WPS 1.0.
+They are standalone rejection reports, produced before a job is accepted;
+accepted downstream jobs retain their original responses and status documents.
+Transport exceptions retain their original cause. Unexpected exceptions and
+errors from the wrapped WPS application propagate normally.
+``ConfigurationError`` also inherits from ``ValueError`` and fails startup for
+invalid configuration or an unreadable/malformed local inventory. The existing
+``from cuckoo.catalog import CatalogError`` import remains supported.
 
 Run two Rookish instances
 ~~~~~~~~~~~~~~~~~~~~~~~~
 
-The repository includes ``etc/cuckoo-a.cfg`` (port 5001, forwarding
-``dummy.tas`` to B) and ``etc/cuckoo-b.cfg`` (port 5002, executing locally).
+The repository includes ``etc/cuckoo-ceda.cfg`` (port 5001, forwarding
+``dummy.tas`` to DKRZ) and ``etc/cuckoo-dkrz.cfg`` (port 5002, executing locally).
 They use separate work directories, outputs, logs, and databases. From the
 repository root, create the directories::
 
-    mkdir -p /tmp/rookish-a/outputs /tmp/rookish-a/work /tmp/rookish-b/outputs /tmp/rookish-b/work
+    mkdir -p /tmp/rookish-ceda/outputs /tmp/rookish-ceda/work /tmp/rookish-dkrz/outputs /tmp/rookish-dkrz/work
 
-Activate the Rookish environment in two terminals. Start B in the first::
+Activate the Rookish environment in two terminals. Start DKRZ in the first::
 
-    PYWPS_CFG=etc/cuckoo-b.cfg rookish start
+    PYWPS_CFG=etc/cuckoo-dkrz.cfg rookish start
 
-Start A in the second::
+Start CEDA in the second::
 
-    PYWPS_CFG=etc/cuckoo-a.cfg rookish start
+    PYWPS_CFG=etc/cuckoo-ceda.cfg rookish start
 
 Each command sets ``PYWPS_CFG`` for its own instance, including its initial
 logging configuration. Use foreground mode for both instances. Submit an
-asynchronous request to A::
+asynchronous request to CEDA::
 
     curl -G 'http://localhost:5001/wps' \
       --data-urlencode 'service=WPS' \
@@ -196,18 +270,18 @@ asynchronous request to A::
       --data-urlencode 'storeExecuteResponse=true' \
       --data-urlencode 'status=true'
 
-Its ``statusLocation`` points directly to B at port 5002. Poll that URL until
+Its ``statusLocation`` points directly to DKRZ at port 5002. Poll that URL until
 completion, then follow its output references. Change the collection to
-``local.tas`` to execute on A instead. Both instances expose their own local
+``local.tas`` to execute on CEDA instead. Both instances expose their own local
 GetCapabilities and DescribeProcess responses. To run the three Rooki demos
-through A, set their ``ROOK_URL`` to ``http://localhost:5001/wps``; their
-``dummy.tas`` inputs then execute on B. In a deployment, use endpoint and
+through CEDA, set their ``ROOK_URL`` to ``http://localhost:5001/wps``; their
+``dummy.tas`` inputs then execute on DKRZ. In a deployment, use endpoint and
 output URLs that the broker and clients can reach directly.
 
 Run the Cuckoo demo with Docker Compose
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Start nginx and three Rookish instances (A, B and C) from the repository root::
+Start nginx and three Rookish instances (CEDA, DKRZ and IPSL) from the repository root::
 
     cp .env.example .env
     docker compose up --build -d --wait
@@ -218,9 +292,31 @@ Compose automatically loads ``ROOKISH_PORT`` and ``ROOKISH_PUBLIC_URL`` from
 
 The public endpoint is ``http://localhost:8080/wps``. nginx distributes WPS
 requests round robin across the three instances. Each runs Gunicorn with one
-worker and Cuckoo enabled. A and C forward ``dummy.tas`` to B over the Docker
-network; B executes it locally. Other collections execute on whichever
-instance nginx selects. Only nginx publishes a host port.
+worker and Cuckoo enabled. All three read the same local catalog, mounted
+read-only, and route exact dataset IDs to their owner over the Docker network.
+Only nginx publishes a host port.
+
+The catalog uses verified dataset IDs from the
+`C3S CMIP6 Intake catalog <https://github.com/cp4cds/c3s_34g_manifests/blob/master/intake/catalogs/c3s.yaml>`_,
+as used by the linked
+`Rooki notebook <https://github.com/roocs/rooki/blob/master/notebooks/demo/demo-intake-catalog.ipynb>`_.
+Each node owns historical monthly (``Amon``) ``tas`` and ``pr`` datasets:
+
+* CEDA: MOHC, UKESM1-0-LL, r1i1p1f2, gn, v20190406.
+* DKRZ: MPI-M, MPI-ESM1-2-LR, r1i1p1f1, gn, v20190710.
+* IPSL: IPSL, IPSL-CM6A-LR, r1i1p1f1, gr, v20180803.
+* CEDA and DKRZ: NCAR, CESM2, r1i1p1f1, gn; ``tas`` v20190308 and ``pr`` v20190401.
+
+The NCAR group demonstrates replicas: the same exact dataset IDs are listed
+on both CEDA and DKRZ. Requests arriving at CEDA or DKRZ execute locally; requests arriving
+at IPSL forward to CEDA under the current deterministic selection policy. For example,
+``c3s-cmip6.CMIP.NCAR.CESM2.historical.r1i1p1f1.Amon.tas.gn.v20190308``
+is available on CEDA and DKRZ.
+
+For example, DKRZ owns
+``c3s-cmip6.CMIP.MPI-M.MPI-ESM1-2-LR.historical.r1i1p1f1.Amon.tas.gn.v20190710``.
+The catalog records its source snapshot URL. These IDs model data placement;
+Rookish still produces synthetic outputs and does not download the climate data.
 
 Gunicorn serves WPS requests. nginx serves status XML and output files from
 one named volume, ``outputs``, shared by all three Rookish instances and
@@ -228,8 +324,8 @@ mounted read-only into nginx. Docker manages this shared disk directly. A
 small ``init-storage`` container creates the instance directories once and
 exits before the Rookish instances start; it does not run a storage server.
 Each instance writes to its own
-subdirectory (``/srv/outputs/a``, ``b`` or ``c``) and advertises
-its own prefix: ``/outputs/a``, ``/outputs/b`` or ``/outputs/c``. Status polling
+subdirectory (``/srv/outputs/ceda``, ``dkrz`` or ``ipsl``) and advertises
+its own prefix: ``/outputs/ceda``, ``/outputs/dkrz`` or ``/outputs/ipsl``. Status polling
 and downloads bypass the WPS upstream, so they always reach the correct
 files. No Werkzeug development server or sticky sessions are needed.
 Each instance has its own temporary work directory, log and SQLite database.
@@ -237,11 +333,12 @@ Keep one Gunicorn worker per instance for this demo; add instances to scale
 it rather than creating independent PyWPS scheduling state within a container.
 
 Submit the asynchronous request above to ``http://localhost:8080/wps``.
-For ``dummy.tas``, ``statusLocation`` always points to
-``http://localhost:8080/outputs/b/...``, including when A or C received the
-request. With ``local.tas``, jobs execute across all three instances. The
+Use the full DKRZ dataset ID above as the collection; ``statusLocation`` points to
+``http://localhost:8080/outputs/dkrz/...``, including when CEDA or IPSL received the
+request. Unknown collections return HTTP 400 in catalog mode. The
 ``X-Rookish-Upstream`` response header identifies the initial Gunicorn backend.
-The notebooks can use ``ROOK_URL=http://localhost:8080/wps``.
+The notebooks can use ``ROOK_URL=http://localhost:8080/wps``; replace their
+``dummy.tas`` collections with full catalog IDs before using the Compose demo.
 
 With a Rookish Python environment activated, verify round robin, forwarding,
 async completion and output downloads (including NetCDF) for all three
