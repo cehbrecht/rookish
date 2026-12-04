@@ -9,7 +9,7 @@ from pywps.app.exceptions import ProcessError
 from pywps.exceptions import InvalidParameterValue
 from pywps.inout.outputs import MetaFile, MetaLink4  # codespell:ignore inout
 
-from .synthetic import average, subset, temperature_dataset
+from .synthetic import average, orchestrate, subset, temperature_dataset
 
 
 def collection_input():
@@ -72,7 +72,7 @@ class DummyProcess(Process):
             title=title,
             abstract=(
                 "Synthetic climate data for testing; subset and average use xarray. "
-                "Collection IDs are not resolved and orchestration remains a placeholder."
+                "Collection IDs are not resolved; orchestrate runs a fixed subset and average pipeline."
             ),
             version="1.0",
             inputs=inputs,
@@ -100,6 +100,8 @@ class DummyProcess(Process):
                 dataset = subset(dataset, {name: values[0] for name, values in parameters.items()})
             elif self.identifier == "average":
                 dataset = average(dataset, parameters["dims"])
+            elif self.identifier == "orchestrate":
+                dataset = orchestrate(dataset, parameters["workflow"][0])
         except InvalidParameterValue as error:
             # PyWPS preserves ProcessError messages in failed Execute responses.
             raise ProcessError(f"{error.locator}: {error.description}") from error
@@ -122,7 +124,9 @@ class DummyProcess(Process):
                         "rookish:dummy": {
                             "prov:label": f"Synthetic {self.identifier}",
                             "rookish:parameters": parameters,
-                            "rookish:workflow_executed": False,
+                            "rookish:workflow_executed": self.identifier == "orchestrate",
+                            "rookish:dataset_id": dataset.attrs.get("rookish_dataset_id"),
+                            "rookish:executed_steps": json.loads(dataset.attrs.get("rookish_pipeline", "[]")),
                         }
                     },
                     "entity": {"rookish:result": {"prov:label": result.name}},

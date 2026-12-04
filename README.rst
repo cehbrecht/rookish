@@ -50,8 +50,14 @@ mapping ``latitude``/``longitude`` to ``lat``/``lon``. Reduced dimensions are
 removed; units and mean cell-method metadata are preserved. ``level`` and
 ``realization`` return errors because the source has neither dimension.
 
-``orchestrate`` still accepts but does not execute workflow steps; it returns
-the full synthetic source grid.
+``orchestrate`` always executes the same xarray pipeline: subset time
+``2000-01-01/2000-01-02`` and area ``0,50,10,55``, then average over latitude
+and longitude. The result is a two-day temperature series. Only the single
+dataset ID in ``workflow.inputs`` varies (for example,
+``{"inputs": {"tas": ["dummy.tas"]}}``); submitted steps and their parameters
+are ignored. Missing or multiple distinct dataset IDs return errors. IDs are
+recorded in output metadata and provenance; all IDs still use the same generated
+source data. Provenance also records the two steps actually executed.
 
 The Rook-style outputs are ``output`` (a Metalink v4 document containing a
 download URL for the NetCDF file), ``prov`` (minimal PROV-JSON recording the
@@ -84,7 +90,7 @@ Example requests::
       --data-urlencode 'version=1.0.0' \
       --data-urlencode 'request=Execute' \
       --data-urlencode 'identifier=orchestrate' \
-      --data-urlencode 'DataInputs=workflow={"steps": []}@mimeType=application/json'
+      --data-urlencode 'DataInputs=workflow={"inputs": {"tas": ["dummy.tas"]}, "steps": []}@mimeType=application/json'
 
 Follow the ``output`` reference in the Execute response, then the NetCDF URL
 inside that Metalink document. Each execution has its own output location.

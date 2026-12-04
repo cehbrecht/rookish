@@ -1,9 +1,11 @@
+import json
+
 import numpy as np
 import pytest
 import xarray as xr
 from pywps.exceptions import InvalidParameterValue
 
-from rookish.processes.synthetic import average, subset, temperature_dataset
+from rookish.processes.synthetic import average, orchestrate, subset, temperature_dataset
 
 
 def test_generated_temperature():
@@ -74,3 +76,36 @@ def test_average_values_and_metadata():
 def test_absent_average_dimension(dimension):
     with pytest.raises(InvalidParameterValue):
         average(temperature_dataset(), [dimension])
+
+
+@pytest.mark.parametrize("dataset_id", ["dummy.tas", "other.tas"])
+def test_fixed_orchestrate(dataset_id):
+    source = temperature_dataset()
+    workflow = {"inputs": {"tas": [dataset_id]}, "steps": {"ignored": {"operator": "unsupported"}}}
+    result = orchestrate(source, json.dumps(workflow))
+    assert result.tas.dims == ("time",)
+    np.testing.assert_array_equal(result.time, source.time[:2])
+    np.testing.assert_allclose(result.tas, source.tas.values[:2, 28:30, 36:39].mean(axis=(1, 2)), rtol=1e-6)
+    assert result.attrs["rookish_dataset_id"] == dataset_id
+    assert json.loads(result.attrs["rookish_pipeline"]) == [
+        {"operator": "subset", "time": "2000-01-01/2000-01-02", "area": "0,50,10,55"},
+        {"operator": "average", "dims": ["latitude", "longitude"]},
+    ]
+
+
+@pytest.mark.parametrize(
+    "workflow",
+    [
+        "invalid",
+        "[]",
+        "{}",
+        '{"inputs": {}}',
+        '{"inputs": {"tas": []}}',
+        '{"inputs": {"tas": ["a", "b"]}}',
+        '{"inputs": {"tas": [null]}}',
+        '{"inputs": {"tas": " "}}',
+    ],
+)
+def test_invalid_orchestrate(workflow):
+    with pytest.raises(InvalidParameterValue):
+        orchestrate(temperature_dataset(), workflow)

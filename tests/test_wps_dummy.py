@@ -74,12 +74,19 @@ def _assert_execute_and_download(dummy_client, identifier, inputs, asynchronous=
         assert values.max() > values.min()
         assert 240 < values.min() < values.max() < 310
         assert dataset.variables["tas"].units == "K"
+        if identifier == "orchestrate":
+            assert dataset.rookish_dataset_id
+            assert [step["operator"] for step in json.loads(dataset.rookish_pipeline)] == ["subset", "average"]
 
     provenance = dummy_client.get(urlparse(outputs["prov"]).path)
     assert provenance.status_code == 200
     activity = json.loads(provenance.data)["activity"]["rookish:dummy"]
     assert activity["prov:label"] == f"Synthetic {identifier}"
     assert "rookish:parameters" in activity
+    if identifier == "orchestrate":
+        assert activity["rookish:workflow_executed"] is True
+        assert activity["rookish:dataset_id"]
+        assert activity["rookish:executed_steps"][1]["dims"] == ["latitude", "longitude"]
     plot = dummy_client.get(urlparse(outputs["prov_plot"]).path)
     assert plot.status_code == 200
     assert plot.data.startswith(b"\x89PNG\r\n\x1a\n")
@@ -100,7 +107,7 @@ def test_wps_subset(dummy_client):
     [
         ("subset", "collection=dummy;time=2000-01-01/2000-01-02"),
         ("average", "collection=dummy;dims=time"),
-        ("orchestrate", 'workflow={"steps": []}@mimeType=application/json'),
+        ("orchestrate", 'workflow={"inputs": {"tas": ["dummy.tas"]}, "steps": []}@mimeType=application/json'),
     ],
 )
 def test_async_execute_and_download(dummy_client, identifier, inputs):
@@ -109,7 +116,7 @@ def test_async_execute_and_download(dummy_client, identifier, inputs):
         identifier,
         inputs,
         asynchronous=True,
-        shape={"subset": (2, 37, 72), "average": (37, 72), "orchestrate": (366, 37, 72)}[identifier],
+        shape={"subset": (2, 37, 72), "average": (37, 72), "orchestrate": (2,)}[identifier],
     )
 
 
@@ -131,6 +138,7 @@ def test_wps_average(dummy_client):
         ("subset", "collection=dummy;area=bad", "area"),
         ("subset", "collection=dummy;level=1000", "level"),
         ("average", "collection=dummy;dims=level", "dims"),
+        ("orchestrate", "workflow={}@mimeType=application/json", "workflow"),
     ],
 )
 def test_unsupported_or_empty_selection(dummy_client, identifier, inputs, locator):
@@ -163,9 +171,12 @@ def test_wps_average_invalid_dimension(dummy_client):
     assert b"InvalidParameterValue" in response.data
 
 
-def test_wps_orchestrate(dummy_client):
-    workflow = json.dumps({"steps": [{"operator": "subset", "collection": "missing.collection"}, {"operator": "average", "dims": ["time"]}]})
-    _assert_execute_and_download(dummy_client, "orchestrate", f"workflow={workflow}@mimeType=application/json")
+@pytest.mark.parametrize("dataset_id", ["missing.collection", "another.collection"])
+def test_wps_orchestrate(dummy_client, dataset_id):
+    workflow = json.dumps({"inputs": {"tas": [dataset_id]}, "steps": [{"operator": "unsupported", "dims": ["level"]}]})
+    result = _assert_execute_and_download(dummy_client, "orchestrate", f"workflow={workflow}@mimeType=application/json", shape=(2,))
+    expected = temperature_dataset().tas.values[:2, 28:30, 36:39].mean(axis=(1, 2))
+    np.testing.assert_allclose(result, expected, rtol=1e-6)
 
 
 def test_orchestrate_post(dummy_client):
@@ -177,7 +188,7 @@ def test_orchestrate_post(dummy_client):
           <ows:Identifier>orchestrate</ows:Identifier>
           <wps:DataInputs><wps:Input><ows:Identifier>workflow</ows:Identifier>
           <wps:Data><wps:ComplexData mimeType="application/json"><![CDATA[
-          {"steps": [{"operator": "subset", "collection": "missing.collection"}]}
+          {"inputs": {"tas": ["missing.collection"]}, "steps": []}
           ]]></wps:ComplexData></wps:Data></wps:Input></wps:DataInputs>
         </wps:Execute>""",
     )

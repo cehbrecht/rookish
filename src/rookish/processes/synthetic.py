@@ -1,5 +1,7 @@
 """Small, reproducible climate fields and xarray operations for demos."""
 
+import json
+
 import numpy as np
 import xarray as xr
 from pywps.exceptions import InvalidParameterValue
@@ -110,4 +112,47 @@ def average(dataset, dimensions):
         raise InvalidParameterValue(f"Dimensions absent from synthetic data: {', '.join(missing)}.", "dims")
     result = dataset.mean(dim=names, keep_attrs=True)
     result.tas.attrs["cell_methods"] = " ".join(f"{name}: mean" for name in names)
+    return result
+
+
+def orchestrate(dataset, workflow):
+    """Run the fixed demo pipeline using the workflow's single input dataset ID.
+
+    Parameters
+    ----------
+    dataset : xarray.Dataset
+        Generated source data.
+    workflow : str
+        Rooki workflow JSON; only dataset IDs from inputs are used.
+
+    Returns
+    -------
+    xarray.Dataset
+        Two daily spatial means with the dataset ID and executed steps recorded.
+    """
+    try:
+        document = json.loads(workflow)
+    except (ValueError, TypeError, RecursionError) as error:
+        raise InvalidParameterValue("Expected a JSON workflow object.", "workflow") from error
+    inputs = document.get("inputs") if isinstance(document, dict) else None
+    if not isinstance(inputs, dict) or not inputs:
+        raise InvalidParameterValue("Provide one dataset ID in workflow.inputs, for example {'tas': ['dummy.tas']}.", "workflow")
+    dataset_ids = []
+    for value in inputs.values():
+        values = value if isinstance(value, list) else [value]
+        if not values or any(not isinstance(value, str) or not value.strip() for value in values):
+            raise InvalidParameterValue("Workflow inputs must contain nonempty dataset ID strings.", "workflow")
+        dataset_ids.extend(values)
+    if len(set(dataset_ids)) != 1:
+        raise InvalidParameterValue("The fixed demo pipeline requires exactly one input dataset ID.", "workflow")
+    selection = {"time": "2000-01-01/2000-01-02", "area": "0,50,10,55"}
+    dimensions = ["latitude", "longitude"]
+    result = average(subset(dataset, selection), dimensions)
+    result.attrs["rookish_dataset_id"] = dataset_ids[0]
+    result.attrs["rookish_pipeline"] = json.dumps(
+        [
+            {"operator": "subset", **selection},
+            {"operator": "average", "dims": dimensions},
+        ]
+    )
     return result
